@@ -4,6 +4,8 @@ Each version lists its changes. A version that changes the database schema says 
 command of that version migrates a project's database one way (an older wip then refuses it with exit 10) and keeps
 a copy of it in `.wip/backups/db/` first. While `0.x`, a schema change is a minor bump.
 
+## 0.6.10 (unreleased)
+
 ## 0.6.9 (2026-12-04)
 
 - A flow phase can say `runs: coordinator`: the coordinator runs the phase's `skill` itself (for a skill that needs
