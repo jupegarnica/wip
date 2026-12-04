@@ -6,6 +6,15 @@ a copy of it in `.wip/backups/db/` first. While `0.x`, a schema change is a mino
 
 ## 0.6.9 (unreleased)
 
+- A flow phase can say `runs: coordinator`: the coordinator runs the phase's `skill` itself (for a skill that needs
+  the Workflow tool, questions to the user or agents of its own), bounded by `allow` (tool → names), `write_paths`
+  (project-relative or under `~/.cache/`, written by Bash redirect) and `bash` (free text). `wip flow lint` checks
+  the skill, the agents under `allow.Agent`, refuses Write/Edit/NotebookEdit and paths outside those roots, and a
+  terminal phase that runs one. `wip-coordinate` («A phase you run»), `agents/wip.md` and `wip-new-flow` describe
+  it; a project that patched `wip-coordinate` for this can move the exception into its flow, and
+  `wip upgrade --apply-defs` then has nothing of its own to undo.
+- No database schema change.
+
 ## 0.6.8 (2026-11-26)
 
 - `wip init` has seven steps: the settings-file question (`--mods-settings-file`) is step 7, after Quiet, and

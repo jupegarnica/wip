@@ -113,6 +113,11 @@ Phase keys:
 | `stage` | — | optional column for the web board; when every phase has one, equal stages must be contiguous. The board paints each stage in one tone, more transparent stage after stage; a phase without a stage has no colour |
 | `agent` | — | the default agent of the phase; its file `<defs>/agents/<agent>.md` must exist with `name` and `description` |
 | `writes` | `artifacts` | what its subagent may write: `artifacts` (only its `ARTIFACT_DIR`) or `project` (also project files) |
+| `runs` | — | `coordinator`: the coordinator runs the phase's `skill` itself (never in a terminal phase). Only for a skill a subagent cannot run (it needs the Workflow tool, questions to the user, agents of its own) |
+| `skill` | — | with `runs`: the skill folder `<defs>/skills/<skill>/SKILL.md`, which must exist |
+| `allow` | — | with `runs`: tool → the names it may be used with, such as `Workflow: [build.js]`, `Agent: [judge]` (an empty list: as the skill uses it). Each agent under `Agent` must exist; Write, Edit and NotebookEdit are refused |
+| `write_paths` | — | with `runs`: where it may write by a Bash redirect or heredoc; relative to the project (never `.wip/` or `.git/`) or under `~/.cache/<dir>`, with no `..` |
+| `bash` | — | with `runs`: the commands it may run besides `"$WIP_BIN" …`, as free text |
 
 Other phase keys are tolerated and not validated. Every phase must be reachable from the first through `next` or `from_any`, and each non-terminal phase must reach a terminal phase through them (lint reports a phase that cannot).
 
@@ -120,7 +125,10 @@ Other phase keys are tolerated and not validated. Every phase must be reachable 
 fully specified), `efficient` (a clear plan or written criteria), `thinker` (decisions, plans, investigation),
 `wise` (high ambiguity or risk; never a template default). A project-specific agent made with `wip-new-agent` can be
 named as well. **Choosing `writes:`.** `project` only for the phases that are meant to change the project; plans,
-reviews and verifications stay `artifacts`.
+reviews and verifications stay `artifacts`. **Choosing `runs: coordinator`.** Only when the skill cannot live in a
+subagent; declare the least it needs. These keys are instructions to the coordinator (`wip-coordinate`, «A phase you
+run»), not runtime permissions: lint checks their shape, the skill and the agents, never what a command does. Code
+changes, tests and pushes of that phase still go to its subagents, described in its `### <phase>` section.
 
 ## The text around the block
 

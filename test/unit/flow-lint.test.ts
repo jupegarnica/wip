@@ -579,3 +579,103 @@ describe("polling rules", () => {
     expect(problems.every((x) => x.startsWith("polling waiting: agent fast: "))).toBe(true);
   });
 });
+
+describe("runs: coordinator of a phase", () => {
+  function putSkill(project: string, name: string): void {
+    const folder = join(project, ".claude", "skills", name);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "SKILL.md"), `---\nname: ${name}\ndescription: "A skill."\n---\n`);
+  }
+
+  const full = [
+    "runs: coordinator",
+    "skill: review-pr",
+    "allow:",
+    "  Workflow: [kraken.js]",
+    "  Agent: [thinker]",
+    "  TaskStop:",
+    "write_paths: [.claude/review/pr-<N>/, ~/.cache/review/pr-<N>/]",
+    "bash: [motor.sh, gh pr view]",
+  ].join("\n");
+
+  test("a complete declaration passes and is parsed", () => {
+    dir = scratch("flow-lint");
+    putSkill(dir, "review-pr");
+    putAgent(dir, "thinker");
+    const result = lintFlow({
+      name: "x",
+      text: minimalFlow(full),
+      agentsDir: agentsDir(dir),
+      liveItems: [],
+    });
+    expect(result.problems).toEqual([]);
+    expect(result.flow?.phases[0]?.coordinator).toEqual({
+      skill: "review-pr",
+      allow: { Workflow: ["kraken.js"], Agent: ["thinker"], TaskStop: [] },
+      writePaths: [".claude/review/pr-<N>/", "~/.cache/review/pr-<N>/"],
+      bash: ["motor.sh", "gh pr view"],
+    });
+    expect(result.flow?.phases[1]?.coordinator).toBeUndefined();
+  });
+
+  test("a missing skill and a missing agent", () => {
+    expect(lint("x", minimalFlow(full))).toEqual([
+      "phase todo: skill review-pr: no file .claude/skills/review-pr/SKILL.md",
+      "phase todo: allow.Agent thinker: no agent file .claude/agents/thinker.md",
+    ]);
+  });
+
+  test("runs needs a skill, and only coordinator is a value", () => {
+    expect(lint("x", minimalFlow("runs: coordinator"))).toEqual([
+      "phase todo: runs: coordinator needs a skill",
+    ]);
+    expect(lint("x", minimalFlow("runs: user\nskill: a"))).toEqual([
+      "phase todo: runs 'user' is not one of coordinator",
+    ]);
+  });
+
+  test("its keys need runs: coordinator", () => {
+    expect(lint("x", minimalFlow("skill: a\nbash: [gh]"))).toEqual([
+      "phase todo: skill needs runs: coordinator",
+      "phase todo: bash needs runs: coordinator",
+    ]);
+  });
+
+  test("tools the runtime denies, bad tool names and bad lists", () => {
+    dir = scratch("flow-lint");
+    putSkill(dir, "s");
+    const keys =
+      "runs: coordinator\nskill: s\nallow:\n  Write: []\n  bash: []\n  Agent: x\nbash: gh";
+    expect(lint("x", minimalFlow(keys))).toEqual([
+      "phase todo: allow: Write is denied to the coordinator by the runtime",
+      "phase todo: allow: 'bash' is not a tool name",
+      "phase todo: allow.Agent: must be a list of non-empty strings",
+      "phase todo: bash: must be a list of non-empty strings",
+    ]);
+  });
+
+  test("write_paths stay in the project or under ~/.cache/", () => {
+    dir = scratch("flow-lint");
+    putSkill(dir, "s");
+    const paths = "[/etc/x, ~/notes/, ~/.cache/, ../up, a/../../b, .wip/x, ./.git/hooks, out/ok]";
+    expect(lint("x", minimalFlow(`runs: coordinator\nskill: s\nwrite_paths: ${paths}`))).toEqual([
+      "phase todo: write_paths '/etc/x': must be relative to the project or under ~/.cache/",
+      "phase todo: write_paths '~/notes/': outside the project only ~/.cache/<dir> is allowed",
+      "phase todo: write_paths '~/.cache/': outside the project only ~/.cache/<dir> is allowed",
+      "phase todo: write_paths '../up': '..' is not allowed",
+      "phase todo: write_paths 'a/../../b': '..' is not allowed",
+      "phase todo: write_paths '.wip/x': '.wip/' is not writable",
+      "phase todo: write_paths './.git/hooks': '.git/' is not writable",
+    ]);
+  });
+
+  test("a terminal phase runs nothing", () => {
+    dir = scratch("flow-lint");
+    putSkill(dir, "s");
+    const text = minimalFlow().replace(
+      "    kind: terminal",
+      "    kind: terminal\n    runs: coordinator\n    skill: s",
+    );
+    expect(lint("x", text)).toEqual(["phase done: a terminal phase runs nothing"]);
+  });
+});

@@ -6,6 +6,11 @@ export const GATES = ["ask", "auto", "none"] as const;
 export const WAITING_DEFAULTS = ["agent", "user", "external", "none"] as const;
 export const WRITES = ["artifacts", "project"] as const;
 export const FIELD_TYPES = ["string", "int", "list", "ts", "enum"] as const;
+export const RUNS = ["coordinator"] as const;
+/** Keys only a phase with `runs: coordinator` may carry. */
+export const COORDINATOR_KEYS = ["skill", "allow", "write_paths", "bash"] as const;
+/** Tools the runtime denies to the coordinator: no phase can grant them. */
+export const DENIED_TOOLS = ["Write", "Edit", "NotebookEdit"];
 
 export type TPhaseKind = (typeof PHASE_KINDS)[number];
 export type TGate = (typeof GATES)[number];
@@ -24,6 +29,22 @@ export interface IPhase {
   writes: TWrites;
   /** Reachable from any non-terminal phase with a plain `wip phase`. */
   fromAny: boolean;
+  /**
+   * `runs: coordinator`: the coordinator runs `skill` itself, bounded by what the phase declares.
+   * Absent when the phase does not declare it: read it as `phase.coordinator ?? null`.
+   */
+  coordinator?: ICoordinatorRun | null;
+}
+
+/** What a `runs: coordinator` phase lets the coordinator do; instructions, not runtime permissions. */
+export interface ICoordinatorRun {
+  skill: string;
+  /** Tool → the names it may be used with (an empty list: any use the skill names). */
+  allow: Record<string, string[]>;
+  /** Paths relative to the project, or under `~/.cache/`, where it may write by a Bash redirect or heredoc. */
+  writePaths: string[];
+  /** Commands it may run by Bash besides `"$WIP_BIN" …`, as free text. */
+  bash: string[];
 }
 
 export interface IFieldDef {
@@ -87,6 +108,8 @@ export interface IParsed {
 export const FLOW_NAME_RE = /^[a-z0-9][a-z0-9_-]*$/;
 const PHASE_NAME_RE = /^[a-z][a-z0-9_-]*$/;
 const FIELD_NAME_RE = /^[a-z][a-z0-9_]*$/;
+const SKILL_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const TOOL_NAME_RE = /^[A-Z][A-Za-z0-9_]*$/;
 const ENUM_RE = /^enum\(([^)]*)\)$/;
 const BLOCK_RE = /^```wip-flow[ \t]*\n([\s\S]*?)^```[ \t]*$/gm;
 
@@ -168,6 +191,82 @@ export function parseFieldType(spec: unknown, where: string, problems: string[])
   return { type: "string" };
 }
 
+function stringList(value: unknown, where: string, problems: string[]): string[] {
+  if (value === undefined || value === null) return [];
+  if (Array.isArray(value) && value.every((v) => typeof v === "string" && v.trim() !== "")) {
+    return value.map((v: string) => v.trim());
+  }
+  problems.push(`${where}: must be a list of non-empty strings`);
+  return [];
+}
+
+/** A path a coordinator phase may write to: relative to the project (not `.wip/` nor `.git/`), or under `~/.cache/`. */
+export function writePathProblem(path: string): string | null {
+  if (path.startsWith("~/")) {
+    return path.startsWith("~/.cache/") && path.length > "~/.cache/".length
+      ? segmentsProblem(path.slice(2))
+      : "outside the project only ~/.cache/<dir> is allowed";
+  }
+  if (path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith("~")) {
+    return "must be relative to the project or under ~/.cache/";
+  }
+  const first = path.replace(/^\.\//, "").split("/")[0];
+  if (first === ".wip" || first === ".git") return `'${first}/' is not writable`;
+  return segmentsProblem(path);
+}
+
+function segmentsProblem(path: string): string | null {
+  return path.split(/[\\/]/).includes("..") ? "'..' is not allowed" : null;
+}
+
+function parseCoordinator(
+  raw: Record<string, unknown>,
+  where: string,
+  problems: string[],
+): ICoordinatorRun | null {
+  const runs = raw.runs === undefined || raw.runs === null ? null : raw.runs;
+  const extra = COORDINATOR_KEYS.filter((k) => raw[k] !== undefined && raw[k] !== null);
+  if (runs === null) {
+    for (const k of extra) problems.push(`${where}: ${k} needs runs: coordinator`);
+    return null;
+  }
+  if (!(RUNS as readonly unknown[]).includes(runs)) {
+    problems.push(`${where}: runs '${String(runs)}' is not one of ${RUNS.join(" | ")}`);
+    return null;
+  }
+  const skill = optionalText(raw.skill, `${where}: skill`, problems);
+  if (raw.skill === undefined || raw.skill === null) {
+    problems.push(`${where}: runs: coordinator needs a skill`);
+  } else if (skill !== null && !SKILL_NAME_RE.test(skill)) {
+    problems.push(`${where}: skill '${skill}' is not a skill folder name`);
+  }
+  const allow: Record<string, string[]> = {};
+  if (raw.allow !== undefined && raw.allow !== null) {
+    if (!isMap(raw.allow)) {
+      problems.push(`${where}: allow must be a mapping of tool: [names]`);
+    } else {
+      for (const [tool, names] of Object.entries(raw.allow)) {
+        if (!TOOL_NAME_RE.test(tool)) {
+          problems.push(`${where}: allow: '${tool}' is not a tool name`);
+          continue;
+        }
+        if (DENIED_TOOLS.includes(tool)) {
+          problems.push(`${where}: allow: ${tool} is denied to the coordinator by the runtime`);
+          continue;
+        }
+        allow[tool] = stringList(names, `${where}: allow.${tool}`, problems);
+      }
+    }
+  }
+  const writePaths = stringList(raw.write_paths, `${where}: write_paths`, problems);
+  for (const path of writePaths) {
+    const problem = writePathProblem(path);
+    if (problem) problems.push(`${where}: write_paths '${path}': ${problem}`);
+  }
+  const bash = stringList(raw.bash, `${where}: bash`, problems);
+  return skill === null ? null : { skill, allow, writePaths, bash };
+}
+
 function parsePhase(raw: unknown, index: number, problems: string[]): IPhase | null {
   if (!isMap(raw)) {
     problems.push(`phases[${index}]: must be a mapping`);
@@ -191,6 +290,7 @@ function parsePhase(raw: unknown, index: number, problems: string[]): IPhase | n
     if (typeof raw.from_any === "boolean") fromAny = raw.from_any;
     else problems.push(`${where}: from_any must be true or false`);
   }
+  const coordinator = parseCoordinator(raw, where, problems);
   return {
     name: raw.name,
     kind,
@@ -207,6 +307,8 @@ function parsePhase(raw: unknown, index: number, problems: string[]): IPhase | n
     agent: optionalText(raw.agent, `${where}: agent`, problems),
     writes: oneOf(raw.writes, WRITES, "artifacts", `${where}: writes`, problems),
     fromAny,
+    // Only when declared, so a flow without it stores the same JSON as before.
+    ...(coordinator ? { coordinator } : {}),
   };
 }
 

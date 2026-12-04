@@ -1,4 +1,5 @@
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { lintAgentRef, parseFrontmatter } from "../agents.ts";
 import { artifactFile, isArtifactName } from "../artifact-name.ts";
 import { DEFAULT_DEFS_DIR } from "../config.ts";
@@ -122,6 +123,7 @@ export function lintGraph(flow: IFlow): string[] {
       else if (!known.has(n)) problems.push(`${where}: next '${n}' is not a phase`);
     }
     if (p.kind === "terminal") {
+      if (p.coordinator) problems.push(`${where}: a terminal phase runs nothing`);
       if (p.next.length > 0) problems.push(`${where}: a terminal phase has no next`);
       if (p.waitingDefault !== "none") problems.push(`${where}: a terminal phase waits on none`);
     } else {
@@ -284,6 +286,35 @@ export function lintAgents(
   return problems;
 }
 
+/**
+ * A `runs: coordinator` phase names a skill of the definitions folder and, under `allow.Agent`, agents that
+ * exist; the definitions folder is the parent of `agentsDir`.
+ */
+export function lintCoordinatorRuns(
+  flow: IFlow,
+  agentsDir: string,
+  defsDir: string = DEFAULT_DEFS_DIR,
+): string[] {
+  const problems: string[] = [];
+  const skills = join(dirname(agentsDir), "skills");
+  for (const p of flow.phases) {
+    const run = p.coordinator;
+    if (!run) continue;
+    const where = `phase ${p.name}`;
+    if (!existsSync(join(skills, run.skill, "SKILL.md"))) {
+      problems.push(
+        `${where}: skill ${run.skill}: no file ${defsDir}/skills/${run.skill}/SKILL.md`,
+      );
+    }
+    for (const agent of new Set(run.allow.Agent ?? [])) {
+      for (const problem of lintAgentRef(agentsDir, agent, defsDir)) {
+        problems.push(`${where}: allow.Agent ${agent}: ${problem}`);
+      }
+    }
+  }
+  return problems;
+}
+
 export function lintLiveItems(flow: IFlow, items: readonly ILiveItem[]): string[] {
   const known = new Set(flow.phases.map((p) => p.name));
   return items
@@ -306,6 +337,7 @@ export function lintFlow(input: ILintInput): ILintResult {
       );
     }
     problems.push(...lintAgents(parsed.flow, input.agentsDir, input.defsDir));
+    problems.push(...lintCoordinatorRuns(parsed.flow, input.agentsDir, input.defsDir));
     problems.push(...lintLiveItems(parsed.flow, input.liveItems));
   }
   return { flow: parsed.flow, block: parsed.block, problems };

@@ -112,12 +112,35 @@ Task: <what to produce in this phase, and the artifact name>
 
 ## Writing and Bash
 
-- **By Bash you run only `"$WIP_BIN" …`.** Any other command goes to a `fast` subagent, which reports its output.
+- **By Bash you run only `"$WIP_BIN" …`.** Any other command goes to a `fast` subagent, which reports its output. The
+  one exception is a phase whose block says `runs: coordinator` («A phase you run»).
 - **The first words of an item.** The coordinator saves the user's words with `"$WIP_BIN" log <ID> "<words>" --kind user`
   and the title with `set`; the first subagent the flow launches receives those words literally in `Inputs:` and
   writes the first file (`request.md`, `idea.md`) with them, without summarising.
 - **`gate --detail`** points to the subagent's artifact; when the gate needs its own text, ask in `Task:` for a
   `gate-<phase>.md` and point to it.
+
+### A phase you run
+
+A phase whose block says `runs: coordinator` names a `skill` that needs what a subagent lacks (the Workflow tool, a
+question to the user, launching agents of its own). While an item is in that phase, you run that skill yourself on
+that item, and no other skill, with only what the phase declares:
+
+- **Bash:** `"$WIP_BIN" …` and the commands listed in `bash:`, used the way the skill says. Never git that writes
+  (`add`, `commit`, `push`, `merge`, `rebase`, `reset`, `branch`), tests or lint.
+- **Files:** only under the `write_paths:` (relative to the project, or in the user's cache folder; `<N>`-style
+  placeholders are filled from the item), by a Bash redirect or a heredoc with a quoted delimiter (`<<'EOF'`), with the content exactly
+  as the skill says. Write, Edit and NotebookEdit stay denied by the runtime.
+- **Tools:** each tool in `allow:` only with the names listed under it (an empty list: as the skill uses it). An agent
+  under `Agent` is launched as a new agent, never a fork, and recorded as a run like any other
+  (`"$WIP_BIN" agent start <ID> <agent> --phase <phase> --handle <handle>`); a Workflow is recorded as a run of `wip`.
+  Each run is stopped (`agent stop`) when it returns.
+- **The rest is subagent work.** Code changes, tests, commits and pushes go to subagents of the phase, under its
+  `### <phase>` section and its `writes:`; a push still goes through its gate.
+- **Questions.** Each question the skill asks the user is a gate of the item; the user's answer is valid only in this
+  session.
+- One item at a time in that phase. Anything the phase does not declare is denied; if the skill needs it, stop, open a
+  gate and propose the change to the flow (`wip-new-flow`).
 
 ## Choosing the agent
 
