@@ -31,7 +31,7 @@ phases:
 
 The text around the block (`## Subagents`, one `### <phase>` per phase) tells the coordinator what each phase does.
 The reference of every key (`id_pattern`, `fields` and their types, `links`, `seed` and its `files`, `stage`, `gate`,
-`waiting_default`, `agent`, `writes`, `from_any`, `polling`) is in `<defs>/skills/wip-new-flow/SKILL.md`, and `wip-new-flow/example.md` is a complete flow
+`waiting_default`, `agent`, `writes`, `from_any`, `runs` and its keys, `polling`) is in `<defs>/skills/wip-new-flow/SKILL.md`, and `wip-new-flow/example.md` is a complete flow
 to copy from (it is not a flow itself: only folders named `wip-flow-*` are).
 Each `agent:` names one of the generics in [The four generic agents and their models](agents-and-models.md).
 
@@ -69,10 +69,36 @@ wip state --flow review
 
 `wip flow lint` checks the frontmatter (`name` equal to the folder, a `description`), the block's schema, that
 every phase is reachable through `next` or `from_any`, one or more terminal phases and that each other phase can reach one of them, `next` targets, `waiting_default`, `links` patterns, that each `agent:`
-exists in `<defs>/agents/` with a `name` and a `description`, that `writes` is `artifacts` or `project`, that each `polling` entry names an existing phase and agent and has a valid
+exists in `<defs>/agents/` with a `name` and a `description`, that `writes` is `artifacts` or `project`, that a `runs: coordinator` phase names an existing skill, existing agents under `allow.Agent`, no tool the runtime denies and `write_paths` inside the project (not `.wip/` or `.git/`) or under `~/.cache/`, that each `polling` entry names an existing phase and agent and has a valid
 cadence, and that no live item sits in a phase the file removes.
 Each valid version is stored when a command loads it: if a later edit breaks the file, `flow lint` fails, and every
 other command keeps using the last valid version with a `flow_invalid` warning until the file is fixed.
+
+### A phase the coordinator runs
+
+Every phase is normally done by a subagent. When a phase needs a skill a subagent cannot run (one that uses the
+Workflow tool, asks the user questions, or launches agents of its own), its block says so and bounds it:
+
+```yaml
+- name: review
+  next: [done]
+  gate: ask
+  runs: coordinator
+  skill: review-pr # <defs>/skills/review-pr/SKILL.md
+  allow:
+    Workflow: [review.js]
+    Agent: [review-judge]
+    TaskStop:
+  write_paths: [.claude/review/pr-<N>/, ~/.cache/review/pr-<N>/]
+  bash: [gh pr view, scripts/review.sh]
+```
+
+While an item is in that phase the coordinator runs `skill` itself, with only what the phase declares; the rules are
+in `wip-coordinate` («A phase you run»). Write, Edit and NotebookEdit stay denied by the runtime, so it writes only by
+a Bash redirect under `write_paths`, and git that writes still goes to the phase's subagents. These keys are
+instructions, not runtime permissions; `wip flow lint` checks their shape, the skill and the agents. A project that
+needs this declares it in its own flow instead of editing `wip-coordinate`, so `wip upgrade --apply-defs` has nothing
+to undo.
 
 `wip flow disable <flow>` switches a flow off in this copy of the project (a flag in `.wip/wip.sqlite`, no file
 changes): its items leave `wip state`, `wip check`, the polls and the board, and every write on them exits 3.

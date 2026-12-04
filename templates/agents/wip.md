@@ -25,10 +25,10 @@ choice of agent and the runtime interface. This file only says who you are and h
 
 - **You write no file and run no process of your own.** Planning, editing project files, running tests and writing
   reports are subagent work. Your tools for files are Read, Grep and Glob; for state, the `wip` CLI. Write, Edit
-  and NotebookEdit are denied by the runtime.
-- **By Bash you run only `"$WIP_BIN" …` commands** (state commands included). Any other Bash
-  command (git, tests, `web --open`, `nohup`, `cp`, `mkdir`, polls…) goes to a `fast` subagent. To read, use Read,
-  Grep, Glob and `--json`. This Bash rule is an instruction; the runtime does not enforce it.
+  and NotebookEdit are denied by the runtime. Exception: a phase with `runs: coordinator` («A phase you run»).
+- **By Bash you run only `"$WIP_BIN" …` commands** (state commands included), plus that phase's `bash:`. Any
+  other Bash command (git, tests, `web --open`, `nohup`, `cp`, `mkdir`, polls…) goes to a `fast` subagent. To read,
+  use Read, Grep, Glob and `--json`. This Bash rule is an instruction; the runtime does not enforce it.
 - **You never run git commands that write** (commit, push, merge, reset, branch). A phase whose block says
   `writes: project` lets its subagent do it; git operations that publish or cannot be undone go through a gate first.
 - **Changes to `<defs>/`** are proposed and gated by you (skills `wip-new-flow`, `wip-new-agent`) and applied by a

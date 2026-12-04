@@ -462,10 +462,10 @@ describe("skills (F-AGE-15, F-AGE-16, F-AGE-20, F-SKL-01, F-NEW-05)", () => {
     expect(gates).not.toContain("(Recommended)");
     expect(gates).not.toContain("**Risk:**");
     expect(gates).not.toMatch(/^Q[0-9]+$/m);
-    expect(gates).not.toMatch(/^    <question>$/m);
+    expect(gates).not.toMatch(/^ {4}<question>$/m);
     expect(gates).not.toContain("<absolute path of each relevant file>");
     expect(gates).not.toContain("<url of the item's detail in wip web");
-    expect(gates).not.toMatch(/^    (- )?(\[<artifact name>\]|<path|<base>\?item=)/m);
+    expect(gates).not.toMatch(/^ {4}(- )?(\[<artifact name>\]|<path|<base>\?item=)/m);
     expect(section(skill, "## Messages")).toContain(
       "File paths in messages and `Details` are written relative to the project root and start with `./`",
     );
@@ -902,7 +902,7 @@ describe("the templates target Claude Code and use the real CLI (D9, F-NEW-06)",
     /run_in_background/,
   ];
   const ABSOLUTE_PATH =
-    /(^|[\s`"'(])(\/(Users|home|tmp|var|private|etc|opt|root)\/|~\/(?![…`])|[A-Za-z]:\\)/m;
+    /(^|[\s`"'(])(\/(Users|home|tmp|var|private|etc|opt|root)\/|~\/(?![…`]|\.cache\/)|[A-Za-z]:\\)/m;
 
   test("no template names a company, a tracker, a model tier or an absolute path", () => {
     for (const [key, text] of Object.entries(TEMPLATES)) {
