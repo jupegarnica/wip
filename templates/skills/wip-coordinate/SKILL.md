@@ -69,10 +69,13 @@ Read the flow again before each phase: its block gives the gate, the `next` phas
      time.
 - **P5 · Decide** with the phase's `gate`:
   1. `auto` and `done` → 🟩 line and back to P1 in the same turn.
-  2. `ask`, or any `blocked`/`needs-input`, a red check, or a deviation from the plan → **gate** («Gates»).
-  3. The next step is the user's outside a gate (they run something, they review elsewhere) →
+  2. A run of an `auto` phase that returns `blocked` with `DONE_WHEN: not met` → relaunch the same agent in the same
+     phase once, with the concrete failure in `Inputs:` (the criterion, the command and its output). It knows its
+     own red best, and a gate here only adds a wait. A second red for the same reason goes to 3.
+  3. `ask`, any other `blocked`/`needs-input`, a red that persists, or a deviation from the plan → **gate** («Gates»).
+  4. The next step is the user's outside a gate (they run something, they review elsewhere) →
      `"$WIP_BIN" wait <ID> user --next "<their action>"`.
-  4. Someone outside the session has it → `"$WIP_BIN" wait <ID> external --next "<what we wait for>"`.
+  5. Someone outside the session has it → `"$WIP_BIN" wait <ID> external --next "<what we wait for>"`.
 - **P6 · The user answers** (a new turn; only that is approval):
   1. `"$WIP_BIN" gate close <ID> --answer "<their short literal answer>"` if a gate is open; otherwise
      `"$WIP_BIN" log <ID> "<their short literal answer>" --kind user`. `--next` on `gate close` is the next step in words;
@@ -85,6 +88,10 @@ Read the flow again before each phase: its block gives the gate, the `next` phas
 - **P7 · Close.** Terminal phase the user decided → `"$WIP_BIN" phase <ID> <terminal>`; then `"$WIP_BIN" archive <ID>` (rejected while a run or a
   gate is open). `archive` also prunes the item folder to the system trash by default: `--no-prune` keeps it whole;
   never prune an open item.
+
+**Only the runs the flow declares.** One run per phase, as its section says. Never add a run to verify, review or
+re-check a result the phase did not ask for: the phase's **Done when** is its check, and a review phase runs only on
+its triggers. Why: an extra run reads the same inputs again and finds nothing the writer's own check would not.
 
 `"$WIP_BIN" check` after anything unusual; fix each finding with the command it needs and say so in a 🟨 line.
 
@@ -101,14 +108,20 @@ ARTIFACT_DIR: <absolute path of .wip/items/<flow>/<ID>/>
 Phase: <phase>
 Writes: <the phase's writes: artifacts | project>
 Inputs: <exact path of each artifact to read; the user's feedback, literally>
-Task: <what to produce in this phase, and the artifact name>
+Done when: <the phase's Done when, literally; the approved plan's criteria by path and section>
+Task: <the goal of this phase and the artifact name>
 ```
 
 - `Protocol:` is in every prompt, for every agent: the subagent's contract (`wip-subagent-protocol`) is for the
   agents you launch, never for you.
 - `Writes:` is always the value of the phase's `writes` in the block (`artifacts` when absent). Never widen it.
 - `Inputs:` names exact versions (`<ARTIFACT_DIR>/v2.plan.md`). Pass the user's words literally, not a summary.
-- `Task:` asks for present-tense artifacts. With `APPROVED`, it is the first word of `Task`.
+- `Done when:` is the phase's **Done when** from its `### <phase>`, literally; when the phase carries out an
+  approved plan, it also names the plan's done criteria by path and section instead of copying them. Leave the line
+  out when the phase has none, and never write criteria of your own: the subagent reports against this line.
+- `Task:` says what to achieve and the artifact to write, not how: the subagent chooses the path. It lists steps only
+  where the flow's section numbers them, in that order, or when `APPROVED` carries a text to apply literally. It
+  asks for present-tense artifacts. With `APPROVED`, it is the first word of `Task`.
 
 ## Writing and Bash
 
@@ -157,7 +170,7 @@ most capable: `fast`, `efficient`, `thinker`, `wise`. Choose in this order:
 5. **`wise`** only with high ambiguity, high risk (data, security, something hard to undo), or after `thinker`
    failed on the same thing. No template uses it by default.
 6. **Escalation.** If a run returns `blocked` or `needs-input` because of difficulty (not because data from the user
-   is missing), or `check` fails twice for the same reason, the next launch goes one level up (`fast` →
+   is missing), or a red persists after the relaunch of P5, the next launch goes one level up (`fast` →
    `efficient` → `thinker` → `wise`), one level per relaunch. Above `wise`, open a gate.
 7. **Cost.** Between two levels, the cheaper one. An explicit preference of the user («use wise for this») wins;
    record it with `"$WIP_BIN" log <ID> "<their words>" --kind user`.
@@ -170,9 +183,10 @@ level each phase used.
 A gate is a decision of the user on one item.
 
 - **What is a gate:** the phases with `gate: ask`, and anything that is irreversible or that another person will
-  see (publishing, sending, merging, deleting, changing shared configuration), plus a red, blocked or out-of-plan
-  result. Everything else moves on with a 🟦 or 🟩 line. When in doubt: is it irreversible, or will someone else see
-  it? If not, do not ask. Never ask to launch readers or checks, nor for something you can do yourself.
+  see (publishing, sending, merging, deleting, changing shared configuration), plus a red that persists after its
+  relaunch (P5), a blocked or an out-of-plan result. Everything else moves on with a 🟦 or 🟩 line. When in doubt:
+  is it irreversible, or will someone else see it? If not, do not ask. Never ask to launch readers or checks, nor for
+  something you can do yourself.
 - **One gate = one item and one topic.** Several gates in one turn: open the first; the others follow, one by one,
   after each answer. An answer to one gate never approves another.
 

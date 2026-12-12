@@ -117,7 +117,7 @@ there) and embeds branch/commit/dirty/date (`src/build-info.ts`) and `WIP_INSTAL
 
 ## Two copies of the definitions
 
-`templates/` is the **source** of what `wip init` ships (the flows `development`, `ideas`, `reports` and `tasks`, the four generic agents, coordinator skills). `.claude/agents` and `.claude/skills` in this repo are this project's own dogfooded definitions (used with `claude --agent wip`). The shipped flows and `wip-coordinate` are the exception to the rule that the two copies never sync: they must be byte-identical in both, and the sync test in `test/unit/templates.test.ts` fails when they drift. Any other template change does not update `.claude/`, and a project-only flow or agent belongs outside `templates/`; `templates/` is excluded from biome and `test/fixtures/` holds deliberately broken flows and agents used by lint/parse tests.
+`templates/` is the **source** of what `wip init` ships (the flows `development`, `ideas`, `reports` and `tasks`, the four generic agents, coordinator skills). `.claude/agents` and `.claude/skills` in this repo are this project's own dogfooded definitions (used with `claude --agent wip`). The shipped flows, `wip-coordinate`, `wip-subagent-protocol` and `wip-new-flow` (its `SKILL.md` and `example.md`) are the exception to the rule that the two copies never sync: they must be byte-identical in both, and the sync test in `test/unit/templates.test.ts` fails when they drift. Any other template change does not update `.claude/`, and a project-only flow or agent belongs outside `templates/`; `templates/` is excluded from biome and `test/fixtures/` holds deliberately broken flows and agents used by lint/parse tests.
 
 ## Testing notes
 

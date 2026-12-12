@@ -390,6 +390,8 @@ describe("skills (F-AGE-15, F-AGE-16, F-AGE-20, F-SKL-01, F-NEW-05)", () => {
       "[REDACTED]",
       "Nothing irreversible or visible to others without a gate",
       "STATUS: done | blocked | needs-input",
+      "## Done when",
+      "DONE_WHEN: met",
     ]) {
       expect(rules).toContain(clause);
     }
@@ -422,9 +424,13 @@ describe("skills (F-AGE-15, F-AGE-16, F-AGE-20, F-SKL-01, F-NEW-05)", () => {
       "🟪 NEXT ·",
       RUNTIME_SECTION,
       "Edit each definition in the language it is already written in.",
+      "Done when: <the phase's Done when",
+      "**Only the runs the flow declares.**",
     ]) {
       expect(skill).toContain(clause);
     }
+    expect(skill).not.toContain("`check` fails twice");
+    expect(skill).not.toContain("Budget");
     for (const icon of ["🟦", "🟩", "🟨", "🟧", "🟥"]) expect(skill).toContain(icon);
   });
 
@@ -611,6 +617,8 @@ describe("skills (F-AGE-15, F-AGE-16, F-AGE-20, F-SKL-01, F-NEW-05)", () => {
       "start from a copy of `example.md`",
       "`<defs>/skills/wip-flow-tasks/SKILL.md`",
       "It is a reference, not a flow",
+      "## Designing phases",
+      "**Done when:**",
     ]) {
       expect(skill).toContain(clause);
     }
@@ -639,6 +647,13 @@ describe("skills (F-AGE-15, F-AGE-16, F-AGE-20, F-SKL-01, F-NEW-05)", () => {
     });
     expect(result.problems).toEqual([]);
     expect(frontmatter("skills/wip-new-flow/example.md").name).toBe("wip-flow-review");
+    const notes = extractSections(template("skills/wip-new-flow/example.md"), [
+      "intake",
+      "review",
+      "waiting",
+      "done",
+    ]).phaseNotes;
+    expect(notes.review).toContain("**Done when:**");
     expect(project.wip(["flow", "lint"]).stdout).toBe(LINT_ALL);
   });
 });
@@ -854,6 +869,54 @@ describe("the shipped flows (F-NEW-03)", () => {
     expect(project.wip(["flow", "lint"]).stdout).toBe(LINT_ALL);
   });
 
+  test("every phase with an agent has a Done when, and no flow uses a #### heading", () => {
+    for (const name of DEFAULT_FLOWS) {
+      const text = template(`skills/wip-flow-${name}/SKILL.md`);
+      const { flow } = parseFlow(name, text);
+      if (!flow) throw new Error(`no flow ${name}`);
+      const notes = extractSections(
+        text,
+        flow.phases.map((ph) => ph.name),
+      ).phaseNotes;
+      for (const ph of flow.phases.filter((p) => p.agent)) {
+        expect({
+          name,
+          phase: ph.name,
+          doneWhen: (notes[ph.name] ?? "").includes("**Done when:**"),
+        }).toEqual({
+          name,
+          phase: ph.name,
+          doneWhen: true,
+        });
+      }
+      expect({ name, h4: text.includes("\n#### ") }).toEqual({ name, h4: false });
+    }
+    const phasesOf = (name: string): string[] =>
+      parseFlow(name, template(`skills/wip-flow-${name}/SKILL.md`)).flow?.phases.map(
+        (ph) => ph.name,
+      ) ?? [];
+    expect(phasesOf("development")).toEqual([
+      "backlog",
+      "plan",
+      "worktree",
+      "build",
+      "qa",
+      "human-review",
+      "commit",
+      "release",
+      "close",
+    ]);
+    expect(phasesOf("reports")).toEqual([
+      "request",
+      "plan",
+      "search",
+      "report",
+      "review",
+      "waiting",
+      "done",
+    ]);
+  });
+
   test("selectTemplates keeps every non-flow template and only the selected flows' folders", () => {
     const onlyTasks = Object.keys(selectTemplates(["tasks"])).sort();
     expect(onlyTasks).toEqual(
@@ -872,10 +935,14 @@ describe("the shipped flows (F-NEW-03)", () => {
 });
 
 describe("the templates and the dogfood copies", () => {
-  test("the shipped flows and wip-coordinate are byte-identical in templates/ and .claude/", () => {
+  test("the shipped flows, wip-coordinate, wip-subagent-protocol and wip-new-flow are byte-identical in templates/ and .claude/", () => {
     const repo = join(import.meta.dir, "../..");
     const shipped = Object.keys(TEMPLATES).filter(
-      (key) => key.startsWith("skills/wip-flow-") || key === "skills/wip-coordinate/SKILL.md",
+      (key) =>
+        key.startsWith("skills/wip-flow-") ||
+        key.startsWith("skills/wip-new-flow/") ||
+        key === "skills/wip-coordinate/SKILL.md" ||
+        key === "skills/wip-subagent-protocol/SKILL.md",
     );
     for (const key of shipped) {
       expect({ key, text: readFileSync(join(repo, ".claude", key), "utf8") }).toEqual({

@@ -4,7 +4,33 @@ Each version lists its changes. A version that changes the database schema says 
 command of that version migrates a project's database one way (an older wip then refuses it with exit 10) and keeps
 a copy of it in `.wip/backups/db/` first. While `0.x`, a schema change is a minor bump.
 
-## 0.6.10 (unreleased)
+## 0.7.0 (unreleased)
+
+- Flows describe each phase by its goal, a checkable **Done when**, its gate and where it goes next; `wip-new-flow`
+  adds «Designing phases» (one run per phase unless a user gate, a permission boundary or an independent judge
+  splits it; no checking phase after each working phase; reviews in between run only on named triggers), and its
+  example is one `review` phase.
+- The launch prompt carries an optional `Done when:`; `Task:` states the goal, not the steps. Subagents report
+  `DONE_WHEN: met | not met: <which>` in `SUMMARY` and name what blocks them. The coordinator adds no run the flow
+  does not declare, and a red of a run's own `Done when` in an `auto` phase goes back once to the same agent before
+  a gate.
+- `development` prepares and runs the QA in one phase, `qa` (it replaces `qa-plan` and `qa-exec`); `reports` drops
+  `check`, and `search` checks its sources against the plan.
+
+### Upgrade notes
+
+- No database schema change.
+- `wip upgrade --apply-defs` (or `wip init --force`) brings the new definitions. An open item in a phase the new
+  version no longer has (`qa-plan` or `qa-exec` of `development`, `check` of `reports`) makes `wip flow lint` refuse
+  that flow's new file: the flow keeps running on its last valid version, with a warning, until each such item is
+  moved to a phase both versions have. The next command then uses the new version.
+- A move the old version already allows as next needs no `--force`: `wip phase <ID> human-review` from `qa-exec`,
+  `wip phase <ID> report` from `check`. Any other move (for example `qa-plan → build`) needs the user's decision
+  recorded first, `wip log <ID> "<their words>" --kind user`, and then, within 10 minutes,
+  `wip phase <ID> <phase> --force --reason "<why>"`.
+- `wip upgrade --apply-defs` replaces a shipped flow file that still carries its `wip:` mark, edited or not; the edit
+  stays only in the backup under `.wip/backups/defs/`. A file without the mark counts as another tool's file and
+  blocks the whole refresh (exit 3, nothing written); `wip upgrade` reports both cases. See `docs/upgrade.md`.
 
 ## 0.6.9 (2026-12-04)
 

@@ -82,6 +82,15 @@ say in `SUMMARY` where it is, so the user can rotate it.
 - Reports of what you ran (`execute-report.md`, `check.md`, `<phase>-report.md`) are not versioned: overwrite or
   extend them.
 
+## Done when
+
+When the prompt has a `Done when:` line, it is what `done` means for this run. Check each criterion yourself before
+you return — run the command, open the artifact, read the field — and add one bullet to `SUMMARY`:
+`DONE_WHEN: met`, or `DONE_WHEN: not met: <criterion> — <what failed>`. Return `done` only when it is met; a
+criterion you cannot meet returns `blocked` with that bullet and the failure in your artifact (the command and the
+part of its output that matters). Without the line, the task's own words are the criteria. Why: the coordinator
+decides the next step from that bullet, without launching another run to check your work.
+
 ## Output contract
 
 Your final message is only this block, nothing before or after it:
@@ -96,8 +105,11 @@ QUESTIONS:
 - <questions for the user, or "none">
 ```
 
-- `done`: the task is complete and its checks pass.
-- `blocked`: something outside the task stops you (a broken environment, a missing tool). Say what.
+- `done`: the task is complete, its checks pass and `Done when`, if the prompt has one, is met.
+- `blocked`: something stops you. Say exactly what, so it can be fixed before a relaunch: the file or path that is
+  missing, the credential or permission that is refused (its name, never its value), the tool or command that fails
+  or returns nothing without an error (the command and its output), the service that does not answer, or the
+  criterion of `Done when` you could not meet.
 - `needs-input`: a decision or a piece of information is missing. Put it in `QUESTIONS`.
 - Details that do not fit (results per command, deviations, follow-ups) go in your artifact, which `ARTIFACTS`
   lists. The coordinator records the time of each run; you do not report it.
