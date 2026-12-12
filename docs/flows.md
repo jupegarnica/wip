@@ -30,6 +30,8 @@ phases:
 ```
 
 The text around the block (`## Subagents`, one `### <phase>` per phase) tells the coordinator what each phase does.
+Each `### <phase>` gives the phase's **Goal**, a **Done when** the subagent checks before it returns, its **Gate**
+and its **Next**; «Designing phases» in `wip-new-flow` says when a phase is split in two.
 The reference of every key (`id_pattern`, `fields` and their types, `links`, `seed` and its `files`, `stage`, `gate`,
 `waiting_default`, `agent`, `writes`, `from_any`, `runs` and its keys, `polling`) is in `<defs>/skills/wip-new-flow/SKILL.md`, and `wip-new-flow/example.md` is a complete flow
 to copy from (it is not a flow itself: only folders named `wip-flow-*` are).

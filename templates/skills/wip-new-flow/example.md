@@ -21,25 +21,19 @@ fields:
 phases:
   - name: intake
     gate: none
-    next: [read]
+    next: [review]
     waiting_default: user
     stage: todo
-  - name: read
-    gate: auto
-    next: [answer]
-    agent: thinker
-    writes: artifacts
-    stage: review
-  - name: answer
+  - name: review
     gate: ask
-    next: [read, waiting, done]
-    agent: efficient
+    next: [waiting, done]
+    agent: thinker
     writes: artifacts
     stage: review
   - name: waiting
     kind: wait
     gate: none
-    next: [read, done]
+    next: [review, done]
     waiting_default: external
     stage: waiting
   - name: done
@@ -54,35 +48,40 @@ polling:
 
 ## Subagents
 
-- `read` uses `thinker`: reviewing needs judgement. A change of a few lines with written criteria can use
-  `efficient`.
-- `answer` uses `efficient`: it turns the findings into the text to publish. Publishing is a proposal until the user
-  approves the exact text.
+- `review` uses `thinker`: reviewing needs judgement. One run reads the change and writes the answer, because the
+  findings and the text that reports them come from the same reading; a change of a few lines with written
+  criteria can use `efficient`.
+- Publishing is a relaunch of `review` with `APPROVED`, never part of the first run: the answer is visible to
+  others, so the user approves the exact text first.
 
-Every launch passes `Writes:` with the phase's `writes` value, and `Inputs:` with the exact path of each artifact
-the phase reads.
+Every launch passes `Writes:` with the phase's `writes` value, `Inputs:` with the exact path of each artifact the
+phase reads, and `Done when:` with the phase's **Done when**.
 
 ### intake
 
-The coordinator does this phase itself. Create the item with `"$WIP_BIN" phase <ID> intake --flow review`, then
-`"$WIP_BIN" set <ID> title=<short title> source=<link or path of the change>`. Move to `read` when the change is reachable.
+**Goal:** the item exists with what to review. The coordinator does this phase itself: create the item with
+`"$WIP_BIN" phase <ID> intake --flow review`, then `"$WIP_BIN" set <ID> title=<short title> source=<link or path of the change>`.
+**Next:** `review` when the change is reachable.
 
-### read
+### review
 
-Inputs: `source`. The subagent reads the change and writes `review-notes.md`: each finding with its place, its
-severity and why it matters. When it returns `done`, move to `answer` without asking.
+**Goal:** an answer the author can act on. **Inputs:** `source`, and on a new round the previous
+`v<N>.answer.md` and what changed.
 
-### answer
+**Done when:** `review-notes.md` lists each finding with its place, its severity and why it matters, and
+`v1.answer.md` (`v<N+1>.answer.md` on each change) is the text to publish, covering every finding marked blocking.
 
-Inputs: `review-notes.md`. The subagent writes `v1.answer.md` (`v<N+1>.answer.md` on each change): the text to
-publish. Gate `ask`: «Approve» relaunches the phase with `APPROVED` to publish it and moves to `waiting`; «Change»
-relaunches it with the user's feedback; back to `read` when the change itself moved.
+**Gate** `ask` with the answer: «Approve» relaunches the phase with `APPROVED` to publish that exact version;
+«Change» relaunches it with the user's feedback.
+
+**Next:** `waiting` once published; `done` if the user drops it.
 
 ### waiting
 
-The author answers outside the session: `"$WIP_BIN" wait <ID> external --next "<what we wait for>"`. New commits go back to
-`read`; an accepted answer goes to `done`. The flow's `polling` has `fast` look at the change once an hour
-while an item is here (`"$WIP_BIN" poll due`); what it finds is recorded with the usual commands.
+**Goal:** the author's response. The coordinator waits with
+`"$WIP_BIN" wait <ID> external --next "<what we wait for>"`; the flow's `polling` has `fast` look at the change once
+an hour while an item is here (`"$WIP_BIN" poll due`), and what it finds is recorded with the usual commands.
+**Next:** new commits go back to `review`; an accepted answer goes to `done`.
 
 ### done
 

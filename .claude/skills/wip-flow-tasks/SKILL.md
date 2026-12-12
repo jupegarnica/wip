@@ -80,25 +80,31 @@ share one contract and differ in level and cost, from cheapest to most capable: 
 - The poll `due` uses `fast`: it only reads each item's fields and reports which ones are due.
 - `wise` is never the default: use it for high ambiguity or risk, or after `thinker` failed on the same thing.
 
-Every launch passes `Writes:` with the phase's `writes` value, and `Inputs:` with the exact path of each artifact
-the phase reads. Pass the user's feedback literally when a phase runs again. `doing` writes only project files and
-its `v<N>.report.md`.
+Every launch passes `Writes:` with the phase's `writes` value, `Inputs:` with the exact path of each artifact the
+phase reads, and `Done when:` with the phase's **Done when**. Pass the user's feedback literally when a phase runs
+again. `doing` writes only project files and its `v<N>.report.md`.
 
 ### todo
 
-The coordinator does the first step itself: create the item with
-`"$WIP_BIN" phase <ID> todo --flow tasks`, save the user's words with `"$WIP_BIN" log <ID> "<their words>" --kind user`
-and set the title with `"$WIP_BIN" set <ID> title=<short title>`. Ask the user only what blocks the plan. Then launch
-the phase's agent with the user's words literally in `Inputs:`: it writes `request.md` (`## What`, the outcome in the
-user's words, and `## Context`, links, files and constraints) and `v1.plan.md` (`v<N+1>.plan.md` on each change) with
-the deliverable (code, a report, a document, a decision) and where it lands, the done criteria and how each one is
-checked, the steps, what it writes and where, risks and open questions. For a recurring task the plan also states
-the schedule (the `schedule` cron, e.g. `0 9 * * 1` for Mondays at 09:00, in local time) and what each run does.
+**Goal:** the request recorded and a plan the user approves. The coordinator does the first step itself: create the
+item with `"$WIP_BIN" phase <ID> todo --flow tasks`, save the user's words with
+`"$WIP_BIN" log <ID> "<their words>" --kind user` and set the title with `"$WIP_BIN" set <ID> title=<short title>`.
+Ask the user only what blocks the plan. Then launch the phase's agent with the user's words literally in `Inputs:`.
+`## Context` in `request.md` holds links, files and constraints; the plan is `v1.plan.md` the first time and
+`v<N+1>.plan.md` on each change; for a recurring task the schedule is the `schedule` cron (e.g. `0 9 * * 1` for
+Mondays at 09:00, in local time).
 
-Gate `ask`: the user approves the exact version (`"$WIP_BIN" gate close <ID> --answer "approved v<N>.plan.md"`);
-«Change» relaunches the same phase with the latest plan and the user's feedback. A request that needs no work, or
-that the user drops, goes straight to `closed` after the `log`. `todo` is reachable from any phase (`from_any`): when
-the result shows the plan was wrong, the item goes back here and to its gate.
+**Done when:** `request.md` holds `## What` (the outcome in the user's words) and `## Context`, and `v<N>.plan.md`
+names the deliverable (code, a report, a document, a decision) and where it lands, each done criterion with how it is
+checked, the steps, what it writes and where, the risks and the open questions; for a recurring task, the schedule
+and what each run does.
+
+**Gate:** `ask`: the user approves the exact version (`"$WIP_BIN" gate close <ID> --answer "approved v<N>.plan.md"`);
+«Change» relaunches the same phase with the latest plan and the user's feedback.
+
+**Next:** `doing` once the plan is approved (a recurring task waits for its `next_run`, below). A request that needs
+no work, or that the user drops, goes straight to `closed` after the `log`. `todo` is reachable from any phase
+(`from_any`): when the result shows the plan was wrong, the item goes back here and to its gate.
 
 A recurring task also carries `schedule` (a cron expression in local time) and `next_run` (an ISO 8601 instant),
 and `after_review` (`todo`, the default, or `done`). Set them with `"$WIP_BIN" set <ID> schedule="<cron>"
@@ -116,25 +122,33 @@ waiting on the user or a run. The coordinator moves each reported item to `doing
 
 ### doing
 
-Inputs: the approved `plan.md` version, the run number and, when the review sends the item back, the user's
-feedback. `Writes: project`. The subagent produces the deliverable as the plan says, checks it against each done
-criterion on its own — runs the tests and commands of a change, confirms each question of an investigation has an
-answer and a source, checks a document covers what the plan lists — and writes `v<N>.report.md`, `N` counting the
-item's executions (`v1.report.md` on the first): what it produced, each criterion with pass or fail and its
-evidence, the files it changed, and deviations from the plan. A deviation that is not trivial, or a red criterion it
-cannot fix, comes back as `blocked` or `needs-input` and opens a gate instead of moving on. Gate `auto`: when it
-returns `done`, the coordinator moves the item to `done` and opens the review there.
+**Goal:** the deliverable, produced as the approved plan says. **Inputs:** the approved `plan.md` version, the run
+number and, when the review sends the item back, the user's feedback. `Writes: project`.
+
+**Done when:** each done criterion of the plan is checked by the run itself — the tests and commands of a change
+pass, each question of an investigation has an answer and a source, a document covers what the plan lists — and
+`v<N>.report.md` (`N` counting the item's executions, `v1.report.md` on the first) gives what it produced, each
+criterion with pass or fail and its evidence, the files it changed and the deviations from the plan.
+
+**Gate:** `auto`. A deviation that is not trivial, or a red criterion it cannot fix, comes back as `blocked` or
+`needs-input` and opens a gate instead of moving on.
+
+**Next:** when it returns `done`, the coordinator moves the item to `done` and opens the review there.
 
 ### done
 
-The review. The coordinator shows `v<N>.report.md` and where to look, and opens the gate. For a one-off task,
-«Approve» moves the item to `closed` and archives it. For a recurring task, «Approve» computes the next `next_run`
-from `schedule` and moves the item back to `todo` — or keeps it in `done` when `after_review=done` — with
-`"$WIP_BIN" wait <ID> external --next "next run <date>"` and a fixed-time pass at that moment; either way, nothing is
-archived. «Change» relaunches `doing` with the user's feedback, or goes back to `todo` when the plan was wrong.
-«Stop» moves the item to `closed` and archives it.
+**Goal:** the user's review of the run. The coordinator shows `v<N>.report.md` and where to look, and opens the gate.
+
+**Gate:** `ask` with the run's report: «Approve», «Change» or «Stop».
+
+**Next:** for a one-off task, «Approve» moves the item to `closed` and archives it. For a recurring task, «Approve»
+computes the next `next_run` from `schedule` and moves the item back to `todo` — or keeps it in `done` when
+`after_review=done` — with `"$WIP_BIN" wait <ID> external --next "next run <date>"` and a fixed-time pass at that
+moment; either way, nothing is archived. «Change» relaunches `doing` with the user's feedback, or goes back to `todo`
+when the plan was wrong. «Stop» moves the item to `closed` and archives it.
 
 ### closed
 
-Terminal. The coordinator moves the item here when the user accepts a one-off, drops a task, or stops a recurring
-one, then archives it with `"$WIP_BIN" archive <ID>` when nothing is left open. The onboarding item ends here too.
+**Goal:** the item finished. Terminal. The coordinator moves the item here when the user accepts a one-off, drops a
+task, or stops a recurring one, then archives it with `"$WIP_BIN" archive <ID>` when nothing is left open. The
+onboarding item ends here too.

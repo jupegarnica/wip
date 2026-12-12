@@ -22,10 +22,11 @@ discovers folders named `wip-flow-*`.
 1. **Understand the request.** What the items of this flow are, how each one starts and ends, which phases need a
    user decision and which subagent does each phase. For a change: `"$WIP_BIN" state --flow <flow>` lists the live items
    it affects.
-2. **Propose** (gate, per `wip-coordinate`): the phases in order with their `gate`, `next` (and `from_any`), `agent` and `writes`; the
-   `fields`; and, for a change, what happens to each live item in a phase that changes or disappears. Options:
-   Approve · Change · Stop. A literal order of the user on one line of an existing flow skips the gate (steps 3-7
-   still apply).
+2. **Propose** (gate, per `wip-coordinate`): the phases in order with their `gate`, `next` (and `from_any`),
+   `agent` and `writes`; the **Done when** of each phase with a subagent; for each phase split from another, which
+   reason of «Designing phases» it has, and the triggers of each review phase; the `fields`; and, for a change, what
+   happens to each live item in a phase that changes or disappears. Options: Approve · Change · Stop. A literal
+   order of the user on one line of an existing flow skips the gate (steps 3-7 still apply).
 3. **Apply.** A subagent writes, never the coordinator: with the approved text, the coordinator launches `efficient`
    in a run without item (`wip-coordinate`, «Changing the definitions») with `APPROVED` and the text literally in
    `Task:`. The subagent does steps 4-6 below and reports.
@@ -113,6 +114,11 @@ Phase keys:
 | `stage` | — | optional column for the web board; when every phase has one, equal stages must be contiguous. The board paints each stage in one tone, more transparent stage after stage; a phase without a stage has no colour |
 | `agent` | — | the default agent of the phase; its file `<defs>/agents/<agent>.md` must exist with `name` and `description` |
 | `writes` | `artifacts` | what its subagent may write: `artifacts` (only its `ARTIFACT_DIR`) or `project` (also project files) |
+| `runs` | — | `coordinator`: the coordinator runs the phase's `skill` itself (never in a terminal phase). Only for a skill a subagent cannot run (it needs the Workflow tool, questions to the user, agents of its own) |
+| `skill` | — | with `runs`: the skill folder `<defs>/skills/<skill>/SKILL.md`, which must exist |
+| `allow` | — | with `runs`: tool → the names it may be used with, such as `Workflow: [build.js]`, `Agent: [judge]` (an empty list: as the skill uses it). Each agent under `Agent` must exist; Write, Edit and NotebookEdit are refused |
+| `write_paths` | — | with `runs`: where it may write by a Bash redirect or heredoc; relative to the project (never `.wip/` or `.git/`) or under `~/.cache/<dir>`, with no `..` |
+| `bash` | — | with `runs`: the commands it may run besides `"$WIP_BIN" …`, as free text |
 
 Other phase keys are tolerated and not validated. Every phase must be reachable from the first through `next` or `from_any`, and each non-terminal phase must reach a terminal phase through them (lint reports a phase that cannot).
 
@@ -120,7 +126,32 @@ Other phase keys are tolerated and not validated. Every phase must be reachable 
 fully specified), `efficient` (a clear plan or written criteria), `thinker` (decisions, plans, investigation),
 `wise` (high ambiguity or risk; never a template default). A project-specific agent made with `wip-new-agent` can be
 named as well. **Choosing `writes:`.** `project` only for the phases that are meant to change the project; plans,
-reviews and verifications stay `artifacts`.
+reviews and verifications stay `artifacts`. **Choosing `runs: coordinator`.** Only when the skill cannot live in a
+subagent; declare the least it needs. These keys are instructions to the coordinator (`wip-coordinate`, «A phase you
+run»), not runtime permissions: lint checks their shape, the skill and the agents, never what a command does. Code
+changes, tests and pushes of that phase still go to its subagents, described in its `### <phase>` section.
+
+## Designing phases
+
+- **One run per phase by default.** A phase is what one agent can finish in one run: making a change and checking
+  it belong together. Split it in two only for one of these reasons, and name it in `## Subagents`:
+  - **a gate of the user in between**, such as a plan the user approves before it is carried out;
+  - **a permission boundary**: one phase writes the project and another commits, pushes or publishes, so the run
+    that edits cannot also publish;
+  - **an independent judge by design**: a check made by an agent that did not write what it checks, such as a QA
+    of someone else's build or a review of someone else's change.
+
+  Why: each extra run reads the same inputs again, and a red it finds travels back to a run that did not see it.
+- **No checking phase after each working phase.** The phase that writes checks its own result against its
+  **Done when** before it returns. The strong check — the whole change's tests, the user's review — sits once, at
+  the end.
+- **A review in between is conditional.** A phase that reviews a plan or a draft before the work runs only on
+  triggers named in its `### <phase>`, each with its reason (data that is hard to undo, security, a contract other
+  code depends on, a size). The phase before it says whether a trigger applies, and its `next` lists both the
+  review and the phase after it, so the item skips the review when none does.
+- **Slow steps have a limit.** When a phase runs something slow (a test suite of minutes, a paid CI), the flow's
+  `## Subagents` gives the number of runs and the time each may take; the coordinator passes it as an extra prompt
+  field.
 
 ## The text around the block
 
@@ -128,8 +159,17 @@ reviews and verifications stay `artifacts`.
   the flow is for and that the coordinator reads it before every phase. `"$WIP_BIN" flow lint` rejects a file without them.
 - A title and two or three lines on what an item of this flow is and how it ends.
 - `## Subagents`: which agent each phase uses and when the coordinator should choose another one; extra prompt
-  fields the subagents need.
-- `### <phase>` for each phase: inputs, the artifact it produces, what the gate shows, where it goes next. The
-  coordinator reads it before every phase. A subagent's artifact never starts its `.md` name with `report`,
-  `summary`, `findings` or `analysis` (the runtime refuses it); use a version prefix such as `v1.report.md`.
+  fields the subagents need, and the reason of each phase split from another («Designing phases»).
+- `### <phase>` for each phase, as bold labels (never a `####` heading: a heading ends the phase's section):
+  - **Goal:** what the phase leaves done, in one or two lines, and its inputs by exact artifact name.
+  - **Done when:** for a phase with a subagent, a check someone else could repeat: the artifact and what it holds,
+    the commands that pass, the field that is set. The subagent checks it before it returns `done`, and the
+    coordinator passes it as `Done when:` in the launch prompt.
+  - **Gate:** what the gate shows and its options, or that the phase moves on without one.
+  - **Next:** where the item goes on each outcome.
+
+  Number steps only where their order carries weight — an irreversible write, the CLI state, a push, a merge — and
+  say why in the same place. Every other rule carries its reason in the same sentence. The coordinator reads the
+  section before every phase. A subagent's artifact never starts its `.md` name with `report`, `summary`,
+  `findings` or `analysis` (the runtime refuses it); use a version prefix such as `v1.report.md`.
 - No table of phases: the block is the only source, and a second copy drifts.

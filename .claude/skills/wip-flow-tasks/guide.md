@@ -144,7 +144,7 @@ You never need them, but they are there:
 
 The defaults are only a starting point. By talking to the coordinator you can:
 
-- **Edit a flow or an agent.** Say what changes («split `doing` into `execute` and `check` in `tasks`», «make the plan gate optional»).
+- **Edit a flow or an agent.** Say what changes («add a review before `doing` in `tasks` only for changes that touch data», «make the plan gate optional»).
   The coordinator proposes the new text and waits for your approval; a subagent then writes it with a backup under
   `.wip/backups/defs/` and runs `"$WIP_BIN" flow lint`.
 - **Disable a flow you do not use.** `"$WIP_BIN" flow disable <flow>` hides it and freezes its items without touching
