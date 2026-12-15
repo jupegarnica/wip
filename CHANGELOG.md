@@ -4,7 +4,7 @@ Each version lists its changes. A version that changes the database schema says 
 command of that version migrates a project's database one way (an older wip then refuses it with exit 10) and keeps
 a copy of it in `.wip/backups/db/` first. While `0.x`, a schema change is a minor bump.
 
-## 0.8.0 (unreleased)
+## 0.8.0 (2026-12-15)
 
 - Every open or archived item has an optional `alias`: `wip set <ID> alias=<text>` stores it trimmed and refuses an
   empty value, and `alias=none` clears it. `wip state --json` and `wip show --json` expose it, `wip state --grep`
