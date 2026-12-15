@@ -1,8 +1,9 @@
 # wip-kanban
 
 A read-only Kanban of the project's open [wip](https://github.com/jupegarnica/wip) items, drawn in a pane of
-Claude Code. Every row is `<id> <phase>`; its column follows the phase's place in the flow's declared order, and
-its colour follows the same stage ramp the wip web paints. Clicking a row opens that item's panel in the wip web:
+Claude Code. Every row is `<alias or id> <phase>` (the item's alias when it has one, otherwise its id); its column
+follows the phase's place in the flow's declared order, and the name's colour follows the same stage ramp the wip
+web paints. Clicking a row opens that item's panel in the wip web:
 on the terminal through the server's LAN address when it has one, and in the Claude Desktop app and the VS Code
 extension through its Local address, because those surfaces only draw a link they can open.
 
@@ -90,10 +91,12 @@ from the pane list beside the chat or the session's ⋮ menu.
   [Flows](https://github.com/jupegarnica/wip/blob/main/docs/flows.md#the-order-of-the-flows-on-the-board)).
 - A row is placed by the phase's ordinal: the first phase starts at the left edge, the last ends at the right
   edge, and a one-phase flow stays at the left. A label too long for the pane is cut with `…`.
-- A row with `signals.attention` takes the stage's solid colour as its background with the contrasting text; any
-  other row uses its flow's colour at full opacity (the phase's alpha is not applied), so a late phase stays
-  legible. A phase without a stage keeps plain text, and one the flow does not declare is prefixed `! `. A linked
-  row keeps those colours: the `Link` wraps the row's `Text`, so the label's own colour and background win. The
+- Only the item's id (or alias) is painted: a row with `signals.attention` gives that name span the stage's solid
+  colour as its background with the contrasting text, and any other row uses its flow's colour at full opacity (the
+  phase's alpha is not applied), so a late phase stays legible. The phase at the end of the row is always dim.
+  A phase without a stage keeps plain text, and one the flow does not declare is prefixed `! ` on the name span. A
+  linked row keeps those colours: the `Link` wraps the row's outer `Text` and paints none itself, while the nested
+  name `Text` carries the colour or background and the nested phase `Text` stays dim. The
   anchor paints none itself; the surface may still decorate it (an OSC 8 span on the terminal, an anchor in the
   Desktop app and the VS Code extension), so a surface is free to tint or underline the link.
 - Clicking a row opens this project's running `wip web`, found with `wip web status --json` (polled about every
@@ -133,7 +136,8 @@ from the pane list beside the chat or the session's ⋮ menu.
   `wip web status` may clean a stale `.wip/web` entry; wip's items and state are untouched.
 - `colorScheme` — `dark` (default) or `light`: which theme's solid colours and contrasting text the attention rows
   use, and which amber fallback a stageless attention row takes. Non-attention rows use the flow tone in both
-  schemes. The pane API does not expose the active theme, so this choice is explicit.
+  schemes, and the phase suffix is dim in both. The pane API does not expose the active theme, so this choice is
+  explicit.
 
 ## Update, disable and remove
 

@@ -306,6 +306,7 @@ describe("wip web · /api/kanban (F-WEB-04, 05, 06, 09, 11, 12)", () => {
         id: "T1",
         flow: "valid",
         title: null,
+        alias: null,
         phase: "plan",
         next: "read plan.md",
         questions: ["Approve the plan?"],
@@ -324,6 +325,7 @@ describe("wip web · /api/kanban (F-WEB-04, 05, 06, 09, 11, 12)", () => {
       {
         item_id: "T1",
         flow: "valid",
+        alias: null,
         phase: "plan",
         question: "Approve the plan?",
         opened_at: T0,
@@ -457,6 +459,31 @@ describe("wip web · links (F-FLU-10, F-WEB-12)", () => {
     expect(history.items.find((i: TJson) => i.id === "T1").links).toEqual([link]);
     expect((await getJson("/api/item/valid/T1")).links).toEqual([link]);
     expect(kanban.items.find((i: TJson) => i.id === "A1").links).toEqual([]);
+  });
+
+  test("an alias is exposed on items, your turn, gates, running agents and history, and history q matches it", async () => {
+    const p = board();
+    ok(p, ["set", "T1", "alias=Plan approval"]);
+    ok(p, ["set", "T2", "alias=Thinker task"]);
+    await serve(p);
+    const kanban = await getJson("/api/kanban");
+    expect(kanban.items.find((i: TJson) => i.id === "T1")).toMatchObject({
+      id: "T1",
+      alias: "Plan approval",
+    });
+    expect(kanban.your_turn).toEqual([
+      expect.objectContaining({ id: "T1", alias: "Plan approval" }),
+    ]);
+    expect(kanban.open_gates[0]).toMatchObject({ item_id: "T1", alias: "Plan approval" });
+    expect(kanban.running.find((r: TJson) => r.item_id === "T2")).toMatchObject({
+      item_id: "T2",
+      alias: "Thinker task",
+    });
+    const item = await getJson("/api/item/valid/T1");
+    expect(item.item).toMatchObject({ id: "T1", alias: "Plan approval" });
+    const history = await getJson("/api/history?q=plan approval");
+    expect(history.items.map((h: TJson) => h.id)).toEqual(["T1"]);
+    expect(history.items[0]).toMatchObject({ id: "T1", alias: "Plan approval" });
   });
 
   test("/api/item carries the URLs of the fields as field_links, and only there", async () => {
@@ -932,6 +959,7 @@ describe("wip web · polling footer", () => {
       "DROP TABLE crons; DROP TABLE poll_run_items; DROP TABLE poll_runs; DROP TABLE poll_seen;",
     );
     raw.exec("ALTER TABLE flows DROP COLUMN disabled");
+    raw.exec("ALTER TABLE items DROP COLUMN alias");
     raw.exec("PRAGMA user_version = 1");
     raw.close();
     await serve(p);
@@ -1514,6 +1542,19 @@ describe("wip web · page and embedded files (F-WEB-10, F-WEB-13, D15)", () => {
     }
   });
 
+  test("the page labels items with itemLabel and keeps the real id in data attributes and titles", () => {
+    const app = WEB["app.js"] as string;
+    for (const needle of [
+      "function itemLabel(item)",
+      "item.alias || item.id",
+      "node.dataset.id = item.id",
+      'if (item.alias) kv(head, "id", item.id)',
+      'const hid = el("td", "hid", h.alias || h.id)',
+    ]) {
+      expect(app).toContain(needle);
+    }
+  });
+
   test("the page paints the stage colour with the text of each theme, and nothing without a stage", () => {
     const app = WEB["app.js"] as string;
     for (const needle of [
@@ -1667,6 +1708,68 @@ describe("wip web · rendered Markdown (F-WEB-02)", () => {
       dom.window.close();
     }
   });
+
+  test("an item with an alias shows it on cards, history, panel, your turn, gates and running agents while keeping the real id", async () => {
+    const p = board();
+    ok(p, ["set", "T1", "alias=Plan approval"]);
+    ok(p, ["set", "T2", "alias=Thinker task"]);
+    const dom = await page(p, "/?item=valid/T1");
+    const doc = dom.window.document;
+    const click = (selector: string) =>
+      doc
+        .querySelector(selector)
+        ?.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, cancelable: true }));
+    try {
+      const card = await until(() => doc.querySelector('.card[data-id="T1"]:not(.card--full)'));
+      expect(card.getAttribute("data-id")).toBe("T1");
+      const label = card.querySelector(".id") as HTMLElement;
+      expect(label.textContent).toBe("Plan approval");
+      expect(label.getAttribute("title")).toContain("T1");
+      expect(label.getAttribute("title")).toContain("https://tracker.example.com/t/1");
+      expect(card.querySelector(".ph")?.textContent).toBe("plan");
+
+      const title = await until(() => {
+        const node = doc.getElementById("panel-title");
+        return node?.textContent?.includes("Plan approval") ? node : null;
+      });
+      expect(title.textContent).toContain("valid");
+      expect(title.firstElementChild?.textContent).toBe("Plan approval");
+      expect(title.firstElementChild?.getAttribute("title")).toContain("T1");
+
+      const state = await until(() => {
+        const node = doc.querySelector("#panel-body .psec");
+        return node?.querySelector(".kv") ? node : null;
+      });
+      const keys = Array.from(state.querySelectorAll(".kv .k")).map((n) => n.textContent);
+      const values = Array.from(state.querySelectorAll(".kv .v")).map((n) => n.textContent);
+      expect(keys).toContain("id");
+      expect(values[keys.indexOf("id")]).toBe("T1");
+
+      const gate = await until(() => doc.querySelector("#gates-list .gate .gate-id"));
+      expect(gate.textContent).toBe("Plan approval");
+      expect(gate.getAttribute("title")).toContain("T1");
+
+      const turn = await until(() => doc.querySelector("#env-tetoca li strong"));
+      expect(turn.firstElementChild?.textContent).toBe("Plan approval");
+
+      const running = await until(() => doc.querySelector("#env-agents .foot-run button"));
+      expect(running.textContent).toBe("Thinker task");
+      expect(running.getAttribute("title")).toBe("T2");
+
+      click('[data-view="expanded"]');
+      const full = await until(() => doc.querySelector('.card--full[data-id="T1"]'));
+      expect(full.querySelector(".id")?.textContent).toBe("Plan approval");
+
+      click('[data-view="history"]');
+      const row = await until(() => doc.querySelector('.hrow[data-id="T1"]'));
+      expect(row.getAttribute("data-id")).toBe("T1");
+      expect(row.getAttribute("aria-label")).toBe("T1: details");
+      expect(row.querySelector(".hid")?.textContent).toBe("Plan approval");
+      expect(row.querySelector(".hid")?.getAttribute("title")).toBe("T1");
+    } finally {
+      dom.window.close();
+    }
+  }, 30000);
 
   test("GFM renders, raw HTML and links pass, javascript: is cancelled, over 512 KB is plain text", async () => {
     const dom = await page(withArtifacts());

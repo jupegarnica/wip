@@ -8,7 +8,7 @@
 | `wip upgrade [--check\|--dry-run]`              | update the npm CLI and its mods; compare the definitions and ask before writing (exit 1 on `--check` findings) |
 | `wip start`                                     | run the coordinator: the start command saved in `.wip/config.json`                                             |
 | `wip phase <ID> <phase> [--flow F]`             | create an item, or move it along its flow's `next` or to a `from_any` phase                                    |
-| `wip set <ID> key=value …`                      | set fields (`int +N`, `list +a/-a`, `ts now/none/ISO 8601`)                                                    |
+| `wip set <ID> key=value …`                      | set item columns (`title`, `alias`) or flow fields (`int +N`, `list +a/-a`, `ts now/none/ISO 8601`)            |
 | `wip wait <ID> user\|external\|none\|agent:<a>` | record who the item waits on                                                                                   |
 | `wip agent start\|stop <ID> …`                  | record a subagent run                                                                                          |
 | `wip gate open\|close <ID> …`                   | open or close a decision for the user                                                                          |
@@ -25,6 +25,10 @@
 | `wip poll due\|record\|seen`                    | the flows' scheduled checks: what is due, record a pass, what a pass saw                                       |
 | `wip cron add\|list\|done\|cancel\|snooze`      | scheduled reminders and fixed-time poll passes, kept across sessions                                           |
 | `wip web [status\|stop\|log]`                   | the kanban: serve it, check it, stop it, read its log                                                          |
+
+`wip set` writes the item columns `title` and `alias` on every flow, or a field the flow declares. `alias` is
+trimmed, refuses an empty value and clears with `alias=none`; it is not unique and never replaces the id as the key
+for paths, links and the API.
 
 Every command accepts `--json` (envelope `{ok, item, events, warnings, message, data}`) and `--help`. Exit codes:
 0 ok · 1 findings · 2 usage · 3 rejected · 4 not found (or no `.wip/`) · 10 database. `WIP_HOME` points the CLI at

@@ -123,14 +123,21 @@ function link(text, href, cls) {
 const sameRef = (a, b) => Boolean(a && b && a.flow === b.flow && a.id === b.id);
 const refKey = (flow, id) => `${flow}/${id}`;
 
-/** The item's ID, linked to its first `links` match; the other matches as small links after it. */
+// What an item is called on screen: its alias when it has one, otherwise its id.
+function itemLabel(item) {
+  return item.alias || item.id;
+}
+
+/** The item's label (alias or id), linked to its first `links` match; the other matches as small links after it. */
 function idWithLinks(item, cls) {
   const frag = document.createDocumentFragment();
   const links = item.links || [];
   const own = links.find((l) => l.source === "id");
-  const id = link(item.id, own ? own.url : null, cls);
-  if (own) id.setAttribute("title", own.url);
-  frag.appendChild(id);
+  const node = link(itemLabel(item), own ? own.url : null, cls);
+  if (item.alias) {
+    node.setAttribute("title", own ? `${item.id} · ${own.url}` : item.id);
+  } else if (own) node.setAttribute("title", own.url);
+  frag.appendChild(node);
   for (const l of links) {
     if (l === own) continue;
     const a = link(l.label, l.url, "ext");
@@ -153,12 +160,13 @@ function openable(node, item) {
   node.dataset.id = item.id;
   node.tabIndex = 0;
   node.setAttribute("role", "button");
-  node.setAttribute("aria-label", `${item.id}: details`);
+  node.setAttribute("aria-label", `${itemLabel(item)}: details`);
   if (sameRef(openRef, item)) node.classList.add("card--open");
 }
 
 function cardKey(item) {
   return JSON.stringify([
+    item.alias,
     item.phase,
     item.waiting_on,
     item.next,
@@ -499,7 +507,7 @@ function renderGates(gates) {
   for (const g of list) {
     const li = el("li", "gate");
     li.appendChild(detailButton(g.flow, g.item_id));
-    li.appendChild(idWithLinks({ id: g.item_id, links: g.links }, "gate-id"));
+    li.appendChild(idWithLinks({ id: g.item_id, alias: g.alias, links: g.links }, "gate-id"));
     li.appendChild(el("span", "gate-phase", `${g.flow} · ${g.phase}`));
     li.appendChild(el("span", "gate-q", g.question || "(no question)"));
     const age = el("span", "gate-age", `open for ${since(g.opened_at, nowIso)}`);
@@ -618,10 +626,11 @@ function renderAgents(running) {
   }
   for (const a of list) {
     const row = el("span", "foot-run");
-    const b = el("button", "linkish", a.item_id);
+    const b = el("button", "linkish", itemLabel({ id: a.item_id, alias: a.alias }));
     b.type = "button";
     b.dataset.flow = a.flow;
     b.dataset.open = a.item_id;
+    if (a.alias) b.setAttribute("title", a.item_id);
     row.appendChild(b);
     const handle = a.handle ? ` (${a.handle})` : "";
     const took = since(a.started_at, nowIso);
@@ -717,6 +726,7 @@ function panelState(data) {
   const item = data.item;
   const head = section("State");
   if (item.title) head.appendChild(el("p", "title", item.title));
+  if (item.alias) kv(head, "id", item.id);
   kv(head, "phase", item.phase);
   kv(head, "waiting on", item.waiting_on || "none");
   if (item.next) kv(head, "next", item.next);
@@ -933,7 +943,7 @@ function panelKey(data) {
 function renderPanel(data) {
   const scroll = capturePanelScroll();
   panelTitle.replaceChildren();
-  panelTitle.appendChild(idWithLinks({ id: data.item.id, links: data.links }));
+  panelTitle.appendChild(idWithLinks({ ...data.item, links: data.links }));
   panelTitle.appendChild(el("span", "muted", ` · ${data.item.flow}`));
   const frag = document.createDocumentFragment();
   frag.appendChild(panelState(data));
@@ -1245,7 +1255,9 @@ function historyRow(h) {
   tr.setAttribute("role", "button");
   tr.setAttribute("aria-label", `${h.id}: details`);
   if (sameRef(openRef, h)) tr.classList.add("row--open");
-  tr.appendChild(el("td", "hid", h.id));
+  const hid = el("td", "hid", h.alias || h.id);
+  if (h.alias) hid.setAttribute("title", h.id);
+  tr.appendChild(hid);
   tr.appendChild(el("td", null, h.flow));
   tr.appendChild(el("td", "htitle", h.title || "—"));
   const phase = el("td");

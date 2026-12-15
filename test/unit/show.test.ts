@@ -31,7 +31,7 @@ describe("wip show (F-EST-14)", () => {
   test("--json follows show.json and brings the runs, gates, events, signals and totals", () => {
     const p = ctx.set(itemsProject("show-json"));
     itemInPlan(p);
-    ok(p, ["set", "T1", "title=Write docs", "tags=a"]);
+    ok(p, ["set", "T1", "title=Write docs", "alias=docs", "tags=a"]);
     ok(p, ["agent", "start", "T1", "thinker", "--handle", "h1"]);
     at("2026-10-30T10:05:00Z");
     ok(p, ["agent", "stop", "T1", "h1", "--status", "done"]);
@@ -48,7 +48,12 @@ describe("wip show (F-EST-14)", () => {
     const { code, body } = wipJson(p, ["show", "T1"]);
     expect(code).toBe(EXIT.OK);
     expect(validate(SHOW, body)).toEqual([]);
-    expect(body.item).toMatchObject({ id: "T1", title: "Write docs", fields: { tags: ["a"] } });
+    expect(body.item).toMatchObject({
+      id: "T1",
+      title: "Write docs",
+      alias: "docs",
+      fields: { tags: ["a"] },
+    });
     expect(body.data?.totals).toEqual({
       runs: 2,
       running: 0,
@@ -86,11 +91,12 @@ describe("wip show (F-EST-14)", () => {
   test("the text form has the fields, totals, agents, gates and log", () => {
     const p = ctx.set(itemsProject("show-text"));
     itemInPlan(p);
-    ok(p, ["set", "T1", "size=s"]);
+    ok(p, ["set", "T1", "size=s", "alias=my task"]);
     ok(p, ["gate", "open", "T1", "--question", "Approve?"]);
     const out = p.wip(["show", "T1"]).stdout;
     expect(out).toContain("T1 · valid · plan · user · open");
     expect(out).toContain("size: s");
+    expect(out).toContain("alias: my task");
     expect(out).toContain("totals: 0 runs");
     expect(out).toContain("clock 0s");
     expect(out).toContain("work 0s");

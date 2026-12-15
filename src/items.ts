@@ -9,6 +9,7 @@ export interface IItemRow {
   id: string;
   flow: string;
   title: string | null;
+  alias: string | null;
   phase: string;
   waiting_on: string | null;
   next: string | null;

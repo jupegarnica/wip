@@ -124,10 +124,13 @@ function parseState(body: unknown): IParsed | string {
     if (typeof raw.id !== "string" || typeof raw.flow !== "string") continue;
     if (typeof raw.phase !== "string") continue;
     const signals = isRecord(raw.signals) ? raw.signals : {};
+    const alias =
+      typeof raw.alias === "string" && raw.alias.trim() !== "" ? raw.alias.trim() : null;
     items.push({
       id: raw.id,
       flow: raw.flow,
       phase: raw.phase,
+      alias,
       attention: signals.attention === true,
     });
   }
@@ -348,7 +351,10 @@ function flowTone(column: TKanbanColumn): string | null {
 }
 
 interface IRow {
-  label: string;
+  /** The id or alias, with the `! ` prefix of an unknown phase, as the visible label keeps it. */
+  name: string;
+  /** The phase suffix as the visible label keeps it, starting with the space before the phase. */
+  phase: string;
   offset: number;
   color: string | null;
   background: string | null;
@@ -356,8 +362,9 @@ interface IRow {
 }
 
 /**
- * `<id> <phase>`, placed by the phase's ordinal; an attention row paints the stage's solid colour as its
- * background, every other row paints the flow's tone at full opacity.
+ * `<alias or id> <phase>`, placed by the phase's ordinal; the name span paints the stage's solid colour as
+ * its background on an attention row, or the flow's tone at full opacity otherwise. The phase span is always
+ * dimmed. Truncation applies to the whole visible label, then splits it into the two spans.
  */
 function rowOf(
   item: TKanbanItem,
@@ -369,8 +376,11 @@ function rowOf(
   const index = phases.indexOf(item.phase);
   const known = flow !== null && index >= 0;
   const ratio = !known || phases.length <= 1 ? 0 : index / (phases.length - 1);
-  const label = truncate(`${known ? "" : "! "}${item.id} ${item.phase}`, width);
+  const head = `${known ? "" : "! "}${item.alias ?? item.id}`;
+  const label = truncate(`${head} ${item.phase}`, width);
   const offset = Math.round(ratio * Math.max(0, width - label.length));
+  const name = label.slice(0, Math.min(label.length, head.length));
+  const phase = label.slice(head.length);
   const column = known ? flow?.columns.find((c) => c.phases.includes(item.phase)) : undefined;
   const solid = column !== undefined && column.alpha !== null;
   const tone = column === undefined ? null : flowTone(column);
@@ -378,18 +388,19 @@ function rowOf(
   const onColor = solid ? (scheme === "light" ? column.text : column.text_dark) : null;
   if (item.attention) {
     if (solid && color !== null && onColor !== null) {
-      return { label, offset, color: onColor, background: color, attention: true };
+      return { name, phase, offset, color: onColor, background: color, attention: true };
     }
     const fallback = scheme === "light" ? ATTENTION_LIGHT : ATTENTION_DARK;
     return {
-      label,
+      name,
+      phase,
       offset,
       color: fallback.text,
       background: fallback.background,
       attention: true,
     };
   }
-  return { label, offset, color: tone, background: null, attention: false };
+  return { name, phase, offset, color: tone, background: null, attention: false };
 }
 
 export const register: Register = (on, options) => {
@@ -537,26 +548,19 @@ export const register: Register = (on, options) => {
               const href = itemHref(base, item.flow, item.id);
               const row = rowOf(item, flow, width, scheme);
               const indent = " ".repeat(row.offset);
-              if (href === null) {
-                return (
+              const text = (
+                <Text>
                   <Text
                     color={row.color ?? undefined}
                     backgroundColor={row.background ?? undefined}
                   >
-                    {`${indent}${row.label}`}
+                    {`${indent}${row.name}`}
                   </Text>
-                );
-              }
-              return (
-                <Link href={href}>
-                  <Text
-                    color={row.color ?? undefined}
-                    backgroundColor={row.background ?? undefined}
-                  >
-                    {`${indent}${row.label}`}
-                  </Text>
-                </Link>
+                  <Text dimColor>{row.phase}</Text>
+                </Text>
               );
+              if (href === null) return text;
+              return <Link href={href}>{text}</Link>;
             })}
           </Box>
         ))}

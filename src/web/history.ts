@@ -20,6 +20,7 @@ export interface IHistoryItem extends IStagePaint {
   id: string;
   flow: string;
   title: string | null;
+  alias: string | null;
   phase: string;
   status: "open" | "archived";
   category: TCategory;
@@ -70,6 +71,7 @@ export function historyData(
       id: item.id,
       flow: item.flow,
       title: item.title,
+      alias: item.alias,
       phase: item.phase,
       status: item.status,
       category,
@@ -87,6 +89,7 @@ export function historyData(
       (!query.flow || h.flow === query.flow) &&
       (!needle ||
         h.id.toLowerCase().includes(needle) ||
+        (h.alias ?? "").toLowerCase().includes(needle) ||
         (h.title ?? "").toLowerCase().includes(needle)),
   );
   const limit = query.limit ?? HISTORY_LIMIT;

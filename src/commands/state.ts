@@ -12,6 +12,7 @@ export interface IStateItem {
   id: string;
   flow: string;
   title: string | null;
+  alias: string | null;
   phase: string;
   waiting_on: string | null;
   next: string | null;
@@ -66,13 +67,16 @@ export function listState(
           .query("SELECT id, ts, phase, kind, text FROM events WHERE item_id = ? ORDER BY id")
           .all(item.id) as NonNullable<IStateItem["matches"]>
       ).filter((e) => (e.text ?? "").toLowerCase().includes(needle));
-      const inItem = `${item.id} ${item.title ?? ""}`.toLowerCase().includes(needle);
+      const inItem = `${item.id} ${item.title ?? ""} ${item.alias ?? ""}`
+        .toLowerCase()
+        .includes(needle);
       if (matches.length === 0 && !inItem) continue;
     }
     out.push({
       id: item.id,
       flow: item.flow,
       title: item.title,
+      alias: item.alias,
       phase: item.phase,
       waiting_on: item.waiting_on,
       next: item.next,
@@ -102,6 +106,7 @@ export function listState(
 export function stateLine(s: IStateItem): string {
   const parts = [s.id, s.flow, s.phase, s.waiting_on ?? "none"];
   if (s.title) parts.push(s.title);
+  if (s.alias) parts.push(`alias: ${s.alias}`);
   if (s.next) parts.push(`next: ${s.next}`);
   if (s.agents.length > 0) parts.push(`agents: ${s.agents.map((a) => a.agent).join(", ")}`);
   for (const g of s.open_gates) parts.push(`gate ${g.phase}: ${g.question ?? ""}`);

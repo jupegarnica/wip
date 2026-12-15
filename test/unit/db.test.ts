@@ -81,6 +81,7 @@ describe("schema", () => {
       "created_at",
       "updated_at",
       "archived_at",
+      "alias",
     ]);
     const insert = (fields: string) =>
       db
@@ -160,7 +161,7 @@ describe("schema", () => {
     db.close();
   });
 
-  test("a database built at schema 3 migrates to 4: crons is added, no other row changes, the v3 copy comes first", () => {
+  test("a database built at schema 3 migrates to the current schema: crons and alias are added, no other row changes, the v3 copy comes first", () => {
     const path = freshPath("v3-to-v4");
     mkdirSync(dirname(path), { recursive: true });
     const old = new Database(path, { create: true, strict: true });
@@ -177,13 +178,21 @@ describe("schema", () => {
     );
     const dump = (db: { query(sql: string): { all(): unknown[] } }) =>
       ["flows", "items", "events", "sessions", "poll_runs"].map((t) =>
-        db.query(`SELECT * FROM ${t} ORDER BY rowid`).all(),
+        db
+          .query(`SELECT * FROM ${t} ORDER BY rowid`)
+          .all()
+          .map((row) => {
+            const copy = { ...(row as Record<string, unknown>) };
+            delete copy.alias;
+            return copy;
+          }),
       );
     const before = dump(old);
     old.close();
     const db = openDb(path);
-    expect(userVersion(db)).toBe(4);
+    expect(userVersion(db)).toBe(SCHEMA_VERSION);
     expect(dump(db)).toEqual(before);
+    expect(db.query("SELECT id, alias FROM items").all()).toEqual([{ id: "a", alias: null }]);
     expect(count(db, "SELECT count(*) AS n FROM crons")).toBe(0);
     expect(() =>
       db.exec(
@@ -199,6 +208,51 @@ describe("schema", () => {
     const copies = readdirSync(join(dirname(path), "backups", "db"));
     expect(copies).toHaveLength(1);
     expect(copies[0]).toMatch(/^wip\.sqlite\.v3\.\d{8}T\d{6}Z\.\d+$/);
+  });
+
+  test("a database built at schema 4 migrates to 5: alias is added, rows and events are kept, the v4 copy comes first", () => {
+    const path = freshPath("v4-to-v5");
+    mkdirSync(dirname(path), { recursive: true });
+    const old = new Database(path, { create: true, strict: true });
+    for (const [, sql] of MIGRATIONS.slice(0, 4)) old.exec(sql);
+    old.exec("PRAGMA user_version = 4");
+    old.exec(`INSERT INTO items (id, flow, title, phase, created_at, updated_at)
+              VALUES ('a', 'f', 'first', 'p', '2026-10-30T10:00:00Z', '2026-10-30T10:00:00Z')`);
+    old.exec(`INSERT INTO events (item_id, ts, kind) VALUES ('a', '2026-10-30T10:00:00Z', 'note')`);
+    const columns = [
+      "id",
+      "flow",
+      "title",
+      "phase",
+      "waiting_on",
+      "next",
+      "status",
+      "artifact_dir",
+      "fields",
+      "created_at",
+      "updated_at",
+      "archived_at",
+    ].join(", ");
+    const dump = (db: { query(sql: string): { all(): unknown[] } }) => ({
+      items: db.query(`SELECT ${columns} FROM items ORDER BY rowid`).all(),
+      events: db.query("SELECT * FROM events ORDER BY rowid").all(),
+    });
+    const before = dump(old);
+    old.close();
+    const db = openDb(path);
+    expect(userVersion(db)).toBe(SCHEMA_VERSION);
+    expect(dump(db)).toEqual(before);
+    expect(db.query("SELECT id, alias FROM items").all()).toEqual([{ id: "a", alias: null }]);
+    expect(() => db.exec("UPDATE items SET alias = 'x' WHERE id = 'a'")).not.toThrow();
+    db.close();
+    const copies = readdirSync(join(dirname(path), "backups", "db"));
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toMatch(/^wip\.sqlite\.v4\.\d{8}T\d{6}Z\.\d+$/);
+    const copy = new WipDatabase(join(dirname(path), "backups", "db", copies[0] as string), {
+      readOnly: true,
+    });
+    expect(userVersion(copy)).toBe(4);
+    copy.close();
   });
 
   test("a migration first copies the database as it was to .wip/backups/db/", () => {

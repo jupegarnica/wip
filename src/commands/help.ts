@@ -89,11 +89,13 @@ export const COMMANDS: readonly ICommandSpec[] = [
   },
   {
     name: "set",
-    summary: "Set item fields (key=value, int +N, list +a/-a, ts now/none/ISO 8601)",
+    summary:
+      "Set item columns and fields (title, alias, key=value, int +N, list +a/-a, ts now/none/ISO 8601)",
     usage: ["wip set <ID> <key>=<value> …"],
     options: [],
     flags: [],
     notes: [
+      "`title` and `alias` are item columns every flow accepts: `none` clears either, and `alias` is trimmed and refuses an empty value. The id stays the key for paths, links and the API.",
       "A `ts` field takes `now`, `none` (clears it) or an ISO 8601 instant with a `Z` or a `±HH:MM` offset, stored as UTC: `2026-11-17T09:00:00Z`, `2026-11-17T10:00+01:00`.",
     ],
   },

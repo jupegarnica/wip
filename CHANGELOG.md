@@ -4,6 +4,26 @@ Each version lists its changes. A version that changes the database schema says 
 command of that version migrates a project's database one way (an older wip then refuses it with exit 10) and keeps
 a copy of it in `.wip/backups/db/` first. While `0.x`, a schema change is a minor bump.
 
+## 0.8.0 (unreleased)
+
+- Every open or archived item has an optional `alias`: `wip set <ID> alias=<text>` stores it trimmed and refuses an
+  empty value, and `alias=none` clears it. `wip state --json` and `wip show --json` expose it, `wip state --grep`
+  and web history `q` match it, and `wip show` prints an `alias:` line. The alias is not unique and the id stays the
+  key for paths, links, `data-id`, events and the API.
+- `wip web` shows the alias instead of the id on cards, expanded cards, history rows, the item panel title, «Your
+  turn», open gates and running agents, keeping the real id in `data-id`, links and hover titles; an item without an
+  alias still shows its id.
+- The Kanban mod shows `<alias or id> <phase>` per row and no longer paints the whole row with the stage colour:
+  only the id/alias span takes the flow tone, or the stage's solid background with contrasting text when the item
+  belongs to the user (`signals.attention`); the phase suffix is always dim.
+- Schema v5 adds the nullable `items.alias` column.
+
+### Upgrade notes
+
+- Schema v5: any command of this version migrates a project's database one way and keeps a copy of it in
+  `.wip/backups/db/` first; an older wip then refuses the migrated database with exit 10.
+- `wip upgrade` (or `wip init --force`) refreshes an installed copy of the Kanban mod to the new row look.
+
 ## 0.7.0 (2026-12-13)
 
 - Flows describe each phase by its goal, a checkable **Done when**, its gate and where it goes next; `wip-new-flow`

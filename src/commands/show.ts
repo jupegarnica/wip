@@ -88,6 +88,7 @@ function textLines(view: IItemView): string[] {
   const it = view.item;
   const lines = [`${it.id} · ${it.flow} · ${it.phase} · ${it.waiting_on ?? "none"} · ${it.status}`];
   if (it.title) lines.push(`title: ${it.title}`);
+  if (it.alias) lines.push(`alias: ${it.alias}`);
   for (const [k, v] of Object.entries(it.fields as Record<string, unknown>)) {
     lines.push(`${k}: ${Array.isArray(v) ? v.join(", ") : String(v)}`);
   }

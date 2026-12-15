@@ -7,8 +7,9 @@ import { assertItem } from "../invariants.ts";
 import { addEvent, getItem, itemFields, openItem, publicItem, updateItem } from "../items.ts";
 
 const NONE = "none";
-/** `title` is an item column: every flow accepts it as a string. */
+/** `title` and `alias` are item columns: every flow accepts them as strings. */
 const TITLE: IFieldDef = { type: "string" };
+const ALIAS: IFieldDef = { type: "string" };
 /** An ISO 8601 instant with a `Z` or a `±HH:MM` offset; seconds and fractions are optional. */
 const ISO_TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
@@ -87,23 +88,40 @@ function run(ctx: ICtx, args: IArgs): void {
   const fields = itemFields(item);
   const changes: Record<string, unknown> = {};
   let title: unknown = item.title;
+  let alias: unknown = item.alias;
   for (const pair of pairs) {
     const eq = pair.indexOf("=");
     if (eq <= 0) throw usage(`'${pair}' is not key=value`);
     const key = pair.slice(0, eq);
     const value = pair.slice(eq + 1);
     if (key in changes) throw usage(`key given twice: ${key}`);
-    const def = key === "title" ? TITLE : flow.fields[key];
+    const def = key === "title" ? TITLE : key === "alias" ? ALIAS : flow.fields[key];
     if (!def) {
-      const known = ["title", ...Object.keys(flow.fields).filter((k) => k !== "title")];
+      const known = [
+        "title",
+        "alias",
+        ...Object.keys(flow.fields).filter((k) => k !== "title" && k !== "alias"),
+      ];
       throw usage(`unknown field of ${flow.name}: ${key} (fields: ${known.join(", ")})`);
     }
-    const v = coerce(key, def, value, key === "title" ? title : fields[key]);
+    const raw = key === "alias" ? value.trim() : value;
+    if (key === "alias" && raw === "") throw usage("alias: not empty (use none to clear it)");
+    const v = coerce(
+      key,
+      def,
+      raw,
+      key === "title" ? title : key === "alias" ? alias : fields[key],
+    );
     if (key === "title") title = v;
+    else if (key === "alias") alias = v;
     else fields[key] = v;
     changes[key] = v;
   }
-  updateItem(ctx.db, id, { title: title as string | null, fields: JSON.stringify(fields) });
+  updateItem(ctx.db, id, {
+    title: title as string | null,
+    alias: alias as string | null,
+    fields: JSON.stringify(fields),
+  });
   const text = Object.entries(changes)
     .map(([k, v]) => `${k}=${show(v)}`)
     .join(" · ");
