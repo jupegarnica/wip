@@ -94,6 +94,7 @@ interface IItem {
   id: string;
   flow: string;
   phase: string;
+  alias?: string | null;
   attention?: boolean;
 }
 
@@ -112,6 +113,7 @@ function stateJson(
         id: i.id,
         flow: i.flow,
         phase: i.phase,
+        alias: i.alias ?? null,
         signals: { attention: i.attention === true, incoherent: [] },
       })),
       board: { flows },
@@ -271,9 +273,16 @@ function filterParts(
   return { mark: texts.find((n) => n !== named), name: named };
 }
 
-/** The Text of one item's row: the one whose text ends with the label the row shows. */
-function rowText(tree: unknown, id: string): INode | undefined {
-  return textNodes(tree).find((n) => drawnText(n).includes(id));
+/** The outer Text of one item's row, which holds the nested name and phase Texts. */
+function rowText(tree: unknown, label: string): INode | undefined {
+  return textNodes(tree).find((n) => drawnText(n).includes(label));
+}
+
+/** One item's row: the outer Text and its nested name and phase Texts. */
+function rowSpans(tree: unknown, label: string): { outer?: INode; name?: INode; phase?: INode } {
+  const outer = rowText(tree, label);
+  const spans = nodes(outer?.children).filter((n) => n.type === "Text");
+  return { outer, name: spans[0], phase: spans[1] };
 }
 
 test("the session opens the pane, registers the command and loads the first board", async ($, on) => {
@@ -663,8 +672,16 @@ test("rows: first phase at 0, last at the right edge, one phase at 0, unknown an
   expect(drawnText(rowText(tree, "K4") as INode)).toBe("K4 todo");
   const unknown = drawnText(rowText(tree, "K5") as INode);
   expect(unknown).toBe("! K5 ghost");
-  expect(styleOf(rowText(tree, "K5")).color).toBeUndefined();
-  expect(styleOf(rowText(tree, "K4")).color).toBeUndefined();
+  const k5 = rowSpans(tree, "K5");
+  expect(styleOf(k5.outer).color).toBeUndefined();
+  expect(styleOf(k5.name).color).toBeUndefined();
+  expect(drawnText(k5.name)).toBe("! K5");
+  expect(drawnText(k5.phase)).toBe(" ghost");
+  expect(styleOf(k5.phase)).toMatchObject({ dimColor: true });
+  const k4 = rowSpans(tree, "K4");
+  expect(styleOf(k4.name).color).toBeUndefined();
+  expect(styleOf(k4.name).backgroundColor).toBeUndefined();
+  expect(styleOf(k4.phase)).toMatchObject({ dimColor: true });
 });
 
 test("labels are truncated inside bodyColumns and the offset is recomputed for another width", async ($, on) => {
@@ -737,13 +754,23 @@ test("attention paints the solid stage colour in the dark scheme; a normal row u
   await start($, w);
 
   const tree = await (await mount($, "terminal", 40)).drawn();
-  expect(styleOf(rowText(tree, "K1"))).toMatchObject({
+  const k1 = rowSpans(tree, "K1");
+  const k2 = rowSpans(tree, "K2");
+  expect(styleOf(k1.name)).toMatchObject({
     backgroundColor: "#223051",
     color: "#FFFFFF",
   });
-  expect(styleOf(rowText(tree, "K2"))).toMatchObject({ color: "rgb(37, 99, 235)" });
-  expect(styleOf(rowText(tree, "K2")).backgroundColor).toBeUndefined();
-  expect(styleOf(rowText(tree, "K2")).underline).toBeUndefined();
+  expect(styleOf(k1.outer).color).toBeUndefined();
+  expect(styleOf(k1.outer).backgroundColor).toBeUndefined();
+  expect(styleOf(k1.phase)).toMatchObject({ dimColor: true });
+  expect(styleOf(k1.phase).color).toBeUndefined();
+  expect(styleOf(k1.phase).backgroundColor).toBeUndefined();
+  expect(styleOf(k2.name)).toMatchObject({ color: "rgb(37, 99, 235)" });
+  expect(styleOf(k2.name).backgroundColor).toBeUndefined();
+  expect(styleOf(k2.name).underline).toBeUndefined();
+  expect(styleOf(k2.phase)).toMatchObject({ dimColor: true });
+  expect(styleOf(k2.phase).color).toBeUndefined();
+  expect(styleOf(k2.phase).backgroundColor).toBeUndefined();
 });
 
 test(
@@ -765,11 +792,19 @@ test(
     await start($, w);
 
     const tree = await (await mount($, "terminal", 40)).drawn();
-    expect(styleOf(rowText(tree, "L1"))).toMatchObject({
+    const l1 = rowSpans(tree, "L1");
+    const l2 = rowSpans(tree, "L2");
+    expect(styleOf(l1.name)).toMatchObject({
       backgroundColor: "#2563EB",
       color: "#FFFFFF",
     });
-    expect(styleOf(rowText(tree, "L2"))).toMatchObject({ color: "rgb(37, 99, 235)" });
+    expect(styleOf(l1.phase)).toMatchObject({ dimColor: true });
+    expect(styleOf(l1.phase).color).toBeUndefined();
+    expect(styleOf(l1.phase).backgroundColor).toBeUndefined();
+    expect(styleOf(l2.name)).toMatchObject({ color: "rgb(37, 99, 235)" });
+    expect(styleOf(l2.phase)).toMatchObject({ dimColor: true });
+    expect(styleOf(l2.phase).color).toBeUndefined();
+    expect(styleOf(l2.phase).backgroundColor).toBeUndefined();
   },
 );
 
@@ -786,8 +821,11 @@ test("a late phase is not dimmed: the row paints the flow tone at full opacity",
   await start($, w);
 
   const tree = await (await mount($, "terminal", 40)).drawn();
-  expect(styleOf(rowText(tree, "K1"))).toMatchObject({ color: "rgb(37, 99, 235)" });
-  expect(styleOf(rowText(tree, "K1")).backgroundColor).toBeUndefined();
+  const k1 = rowSpans(tree, "K1");
+  expect(styleOf(k1.name)).toMatchObject({ color: "rgb(37, 99, 235)" });
+  expect(styleOf(k1.name).backgroundColor).toBeUndefined();
+  expect(styleOf(k1.phase)).toMatchObject({ dimColor: true });
+  expect(styleOf(k1.phase).color).toBeUndefined();
 });
 
 test("a flow with its own colour paints that tone at full opacity", async ($, on) => {
@@ -808,7 +846,10 @@ test("a flow with its own colour paints that tone at full opacity", async ($, on
   await start($, w);
 
   const tree = await (await mount($, "terminal", 40)).drawn();
-  expect(styleOf(rowText(tree, "K1")).color).toBe("rgb(168, 85, 247)");
+  const k1 = rowSpans(tree, "K1");
+  expect(styleOf(k1.name).color).toBe("rgb(168, 85, 247)");
+  expect(styleOf(k1.phase)).toMatchObject({ dimColor: true });
+  expect(styleOf(k1.phase).color).toBeUndefined();
 });
 
 test("a stageless phase with attention uses the dark amber fallback", async ($, on) => {
@@ -830,9 +871,13 @@ test("a stageless phase with attention uses the dark amber fallback", async ($, 
   bottom(on, w);
   mock.clock(on);
   await start($, w);
-  const row = rowText(await (await mount($, "terminal", 20)).drawn(), "A1") as INode;
-  expect(styleOf(row).backgroundColor).toBe("#352612");
-  expect(styleOf(row).color).toBe("#FFFFFF");
+  const tree = await (await mount($, "terminal", 20)).drawn();
+  const row = rowSpans(tree, "A1");
+  expect(styleOf(row.name).backgroundColor).toBe("#352612");
+  expect(styleOf(row.name).color).toBe("#FFFFFF");
+  expect(styleOf(row.phase)).toMatchObject({ dimColor: true });
+  expect(styleOf(row.phase).color).toBeUndefined();
+  expect(styleOf(row.phase).backgroundColor).toBeUndefined();
 });
 
 test(
@@ -857,11 +902,101 @@ test(
     bottom(on, w);
     mock.clock(on);
     await start($, w);
-    const row = rowText(await (await mount($, "terminal", 20)).drawn(), "A1") as INode;
-    expect(styleOf(row).backgroundColor).toBe("#FFF1D6");
-    expect(styleOf(row).color).toBe("#111111");
+    const tree = await (await mount($, "terminal", 20)).drawn();
+    const row = rowSpans(tree, "A1");
+    expect(styleOf(row.name).backgroundColor).toBe("#FFF1D6");
+    expect(styleOf(row.name).color).toBe("#111111");
+    expect(styleOf(row.phase)).toMatchObject({ dimColor: true });
+    expect(styleOf(row.phase).color).toBeUndefined();
+    expect(styleOf(row.phase).backgroundColor).toBeUndefined();
   },
 );
+
+test("an item alias is shown instead of the id, trimmed; an empty or absent alias falls back to the id", async ($, on) => {
+  const w = world({
+    reply: async () => ({
+      exitCode: 0,
+      stdout: stateJson([
+        { id: "K1", flow: "development", phase: "intake", alias: "  My task  " },
+        { id: "K2", flow: "development", phase: "intake", alias: "" },
+        { id: "K3", flow: "development", phase: "intake", alias: "   " },
+        { id: "K4", flow: "development", phase: "intake" },
+      ]),
+      stderr: "",
+    }),
+  });
+  bottom(on, w);
+  mock.clock(on);
+  await start($, w);
+  const tree = await (await mount($, "terminal", 40)).drawn();
+  expect(drawnText(rowText(tree, "My task") as INode)).toBe("My task intake");
+  const k1 = rowSpans(tree, "My task");
+  expect(drawnText(k1.name)).toBe("My task");
+  expect(drawnText(k1.phase)).toBe(" intake");
+  expect(drawnText(tree)).not.toContain("K1");
+  expect(drawnText(rowText(tree, "K2") as INode)).toBe("K2 intake");
+  expect(drawnText(rowText(tree, "K3") as INode)).toBe("K3 intake");
+  expect(drawnText(rowText(tree, "K4") as INode)).toBe("K4 intake");
+});
+
+test("an alias row keeps the real id in its link and splits the visible label into name and phase", async ($, on) => {
+  const w = world({
+    reply: async () => ({
+      exitCode: 0,
+      stdout: stateJson([{ id: "K1", flow: "development", phase: "execute", alias: "Long title" }]),
+      stderr: "",
+    }),
+  });
+  bottom(on, w);
+  mock.clock(on);
+  await start($, w);
+
+  const wide = await mount($, "terminal", 40);
+  const tree = await wide.drawn();
+  const link = await wide.find({ type: "Link" });
+  expect(link?.props.href).toBe("http://localhost:33333/?item=development%2FK1");
+  expect(link?.text).toContain("Long title execute");
+  const spans = rowSpans(tree, "Long title");
+  const full = "Long title execute";
+  const offset = Math.round((2 / 3) * (40 - full.length));
+  expect(drawnText(spans.name)).toBe(`${" ".repeat(offset)}Long title`);
+  expect(drawnText(spans.phase)).toBe(" execute");
+  await wide.unmount();
+
+  const narrow = await mount($, "terminal", 8);
+  const narrowTree = await narrow.drawn();
+  expect(drawnText(rowText(narrowTree, "Long") as INode)).toBe("Long ti…");
+  const narrowSpans = rowSpans(narrowTree, "Long");
+  expect(drawnText(narrowSpans.name)).toBe("Long ti…");
+  expect(drawnText(narrowSpans.phase)).toBe("");
+  expect(drawnText(narrowSpans.outer)).toHaveLength(8);
+  await narrow.unmount();
+});
+
+test("an alias with attention gets the solid background on the name while the phase stays dim", async ($, on) => {
+  const w = world({
+    reply: async () => ({
+      exitCode: 0,
+      stdout: stateJson([
+        { id: "K1", flow: "development", phase: "plan", alias: "My task", attention: true },
+      ]),
+      stderr: "",
+    }),
+  });
+  bottom(on, w);
+  mock.clock(on);
+  await start($, w);
+  const tree = await (await mount($, "terminal", 40)).drawn();
+  const spans = rowSpans(tree, "My task");
+  expect(drawnText(spans.outer)).toContain("My task plan");
+  expect(styleOf(spans.name)).toMatchObject({
+    backgroundColor: "#223051",
+    color: "#FFFFFF",
+  });
+  expect(styleOf(spans.phase)).toMatchObject({ dimColor: true });
+  expect(styleOf(spans.phase).color).toBeUndefined();
+  expect(styleOf(spans.phase).backgroundColor).toBeUndefined();
+});
 
 test("the flow filters sit last, right-aligned, dim and one column apart", async ($, on) => {
   const flows = [flow("development", ["intake", "done"]), flow("tasks", ["intake", "done"])];
@@ -1042,7 +1177,7 @@ test("an item links to the wip web with the exact href", async ($, on) => {
   expect(link?.text).toContain("kanban-mod plan");
 });
 
-test("a linked row keeps the row's colour: the Link wraps its Text and paints none itself", async ($, on) => {
+test("a linked row keeps the row's colours: the Link wraps the outer Text and paints none itself", async ($, on) => {
   const w = world({
     reply: async () => ({
       exitCode: 0,
@@ -1062,22 +1197,36 @@ test("a linked row keeps the row's colour: the Link wraps its Text and paints no
 
   const normal = links.find((n) => drawnText(n).includes("K1")) as INode;
   expect(normal.children).toHaveLength(1);
-  const normalText = nodes(normal.children)[0] as INode;
-  expect(normalText.type).toBe("Text");
-  expect(drawnText(normalText)).toContain("K1 execute");
-  // The colour lives on the Text the Link wraps; the Link itself carries none of its own.
+  const normalOuter = nodes(normal.children)[0] as INode;
+  expect(normalOuter.type).toBe("Text");
+  expect(drawnText(normalOuter)).toContain("K1 execute");
+  // The colours live on the nested name Text; the Link and the outer Text carry none of their own.
   expect(styleOf(normal).color).toBeUndefined();
   expect(styleOf(normal).backgroundColor).toBeUndefined();
-  expect(styleOf(normalText)).toMatchObject({ color: "rgb(37, 99, 235)" });
+  expect(styleOf(normalOuter).color).toBeUndefined();
+  expect(styleOf(normalOuter).backgroundColor).toBeUndefined();
+  const normalSpans = nodes(normalOuter.children).filter((n) => n.type === "Text");
+  expect(normalSpans).toHaveLength(2);
+  expect(drawnText(normalSpans[0]).endsWith("K1")).toBe(true);
+  expect(drawnText(normalSpans[1])).toBe(" execute");
+  expect(styleOf(normalSpans[0])).toMatchObject({ color: "rgb(37, 99, 235)" });
+  expect(styleOf(normalSpans[1])).toMatchObject({ dimColor: true });
+  expect(styleOf(normalSpans[1]).color).toBeUndefined();
+  expect(styleOf(normalSpans[1]).backgroundColor).toBeUndefined();
 
   const attention = links.find((n) => drawnText(n).includes("K2")) as INode;
-  const attentionText = nodes(attention.children)[0] as INode;
-  expect(attentionText.type).toBe("Text");
-  expect(drawnText(attentionText)).toContain("K2 plan");
-  expect(styleOf(attentionText)).toMatchObject({
+  const attentionOuter = nodes(attention.children)[0] as INode;
+  expect(attentionOuter.type).toBe("Text");
+  expect(drawnText(attentionOuter)).toContain("K2 plan");
+  const attentionSpans = nodes(attentionOuter.children).filter((n) => n.type === "Text");
+  expect(attentionSpans).toHaveLength(2);
+  expect(styleOf(attentionSpans[0])).toMatchObject({
     backgroundColor: "#223051",
     color: "#FFFFFF",
   });
+  expect(styleOf(attentionSpans[1])).toMatchObject({ dimColor: true });
+  expect(styleOf(attentionSpans[1]).color).toBeUndefined();
+  expect(styleOf(attentionSpans[1]).backgroundColor).toBeUndefined();
 });
 
 test(

@@ -133,7 +133,7 @@ describe("wip cron (e2e)", () => {
     expect(copies).toHaveLength(1);
     expect(copies[0]).toMatch(/^wip\.sqlite\.v3\.\d{8}T\d{6}Z\.\d+$/);
     const db = new Database(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: MIGRATIONS.length });
     expect(db.query("SELECT count(*) AS n FROM items").get()).toEqual({ n: 1 });
     db.close();
   });

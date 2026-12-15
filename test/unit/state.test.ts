@@ -64,6 +64,18 @@ describe("wip state (F-EST-16)", () => {
     expect(p.wip(["state", "extra"]).code).toBe(EXIT.USAGE);
   });
 
+  test("alias is in the state JSON, the text line and --grep matching", () => {
+    const p = fourItems();
+    ok(p, ["set", "T3", "alias=docs task"]);
+    const body = ok(p, ["state"]);
+    expect(validate(STATE, body)).toEqual([]);
+    const items = rows(body, "items");
+    expect(items.find((i) => i.id === "T3")).toMatchObject({ id: "T3", alias: "docs task" });
+    expect(items.find((i) => i.id === "T1")).toMatchObject({ id: "T1", alias: null });
+    expect(p.wip(["state"]).stdout).toContain("alias: docs task");
+    expect(ids(p, ["--grep", "DOCS task"])).toEqual(["T3"]);
+  });
+
   test("--attention is «your turn»: the user's wait with an open gate or a next step (F-EST-17)", () => {
     const p = fourItems();
     expect(ids(p, ["--attention"])).toEqual(["T1"]);

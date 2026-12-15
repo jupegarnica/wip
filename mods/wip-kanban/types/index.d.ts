@@ -3,7 +3,9 @@ export type TKanbanItem = {
   id: string;
   flow: string;
   phase: string;
-  /** `signals.attention`: the row that gets the stage's solid background. */
+  /** The item's display alias; null when it has none. The id stays the key. */
+  alias: string | null;
+  /** `signals.attention`: the row whose id (or alias) gets the stage's solid background. */
   attention: boolean;
 };
 

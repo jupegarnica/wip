@@ -22,6 +22,29 @@ describe("wip set (F-EST-10)", () => {
     });
   });
 
+  test("alias is an item column: trimmed, none clears it, an empty value is a usage error", () => {
+    const p = ctx.set(itemsProject("set-alias"));
+    itemInPlan(p);
+    const body = ok(p, ["set", "T1", "alias=  my task  "]);
+    expect(body.item).toMatchObject({ alias: "my task", title: null });
+    expect(fields(body)).toEqual({});
+    expect(body.events[0]).toMatchObject({
+      kind: "set",
+      text: "set alias=my task",
+      data: { set: { alias: "my task" } },
+    });
+    expect(ok(p, ["show", "T1"]).item).toMatchObject({ alias: "my task" });
+    expect(p.wip(["set", "T1", "alias="]).code).toBe(EXIT.USAGE);
+    expect(p.wip(["set", "T1", "alias=   "]).code).toBe(EXIT.USAGE);
+    const cleared = ok(p, ["set", "T1", "alias=none"]);
+    expect(cleared.item).toMatchObject({ alias: null });
+    expect(cleared.events[0]).toMatchObject({
+      kind: "set",
+      text: "set alias=none",
+      data: { set: { alias: null } },
+    });
+  });
+
   test("int: a number, +N and -N on the stored value", () => {
     const p = ctx.set(itemsProject("set-int"));
     itemInPlan(p);
@@ -65,7 +88,7 @@ describe("wip set (F-EST-10)", () => {
     expect(p.wip(["set", "T1", "size=xl"]).code).toBe(EXIT.USAGE);
     const unknown = wipJson(p, ["set", "T1", "colour=red"]);
     expect(unknown.code).toBe(EXIT.USAGE);
-    expect(unknown.body.message).toContain("fields: title, attempts, tags, due, size");
+    expect(unknown.body.message).toContain("fields: title, alias, attempts, tags, due, size");
     expect(p.wip(["set", "T1", "size=s", "size=m"]).code).toBe(EXIT.USAGE);
     expect(p.wip(["set", "T1", "size"]).code).toBe(EXIT.USAGE);
     expect(p.wip(["set", "T1"]).code).toBe(EXIT.USAGE);

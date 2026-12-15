@@ -35,6 +35,7 @@ export interface IYourTurn {
   id: string;
   flow: string;
   title: string | null;
+  alias: string | null;
   phase: string;
   next: string | null;
   questions: string[];
@@ -44,6 +45,7 @@ export interface IYourTurn {
 export interface IBoardGate {
   item_id: string;
   flow: string;
+  alias: string | null;
   phase: string;
   question: string | null;
   opened_at: string;
@@ -53,6 +55,7 @@ export interface IBoardGate {
 export interface IBoardRun {
   item_id: string;
   flow: string;
+  alias: string | null;
   agent: string;
   phase: string;
   handle: string | null;
@@ -194,6 +197,7 @@ export function boardData(db: TDatabase | null, flows: IFlowSet): IBoard {
     id: s.id,
     flow: s.flow,
     title: s.title,
+    alias: s.alias,
     phase: s.phase,
     next: s.next,
     questions: s.open_gates.map((g) => g.question ?? "").filter((q) => q !== ""),
@@ -204,6 +208,7 @@ export function boardData(db: TDatabase | null, flows: IFlowSet): IBoard {
       i.open_gates.map((g) => ({
         item_id: i.id,
         flow: i.flow,
+        alias: i.alias,
         phase: g.phase,
         question: g.question,
         opened_at: g.opened_at,
@@ -212,7 +217,7 @@ export function boardData(db: TDatabase | null, flows: IFlowSet): IBoard {
     )
     .sort((a, b) => a.opened_at.localeCompare(b.opened_at) || a.item_id.localeCompare(b.item_id));
   const running = items
-    .flatMap((i) => i.agents.map((a) => ({ item_id: i.id, flow: i.flow, ...a })))
+    .flatMap((i) => i.agents.map((a) => ({ item_id: i.id, flow: i.flow, alias: i.alias, ...a })))
     .sort((a, b) => a.started_at.localeCompare(b.started_at) || a.item_id.localeCompare(b.item_id));
   const at = now();
   const polls = pollRows(db, flows, at).map(({ seen: _seen, ...row }) => row);
