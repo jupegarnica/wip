@@ -1,11 +1,19 @@
 # wip-kanban
 
 A read-only Kanban of the project's open [wip](https://github.com/jupegarnica/wip) items, drawn in a pane of
-Claude Code. Every row is `<alias or id> <phase>` (the item's alias when it has one, otherwise its id); its column
+Claude Code. Each phase row is `<alias or id> <phase>` (the item's alias when it has one, otherwise its id); its column
 follows the phase's place in the flow's declared order, and the name's colour follows the same stage ramp the wip
 web paints. Clicking a row opens that item's panel in the wip web:
 on the terminal through the server's LAN address when it has one, and in the Claude Desktop app and the VS Code
 extension through its Local address, because those surfaces only draw a link they can open.
+
+**Your turn** shows up to five pending items from visible flows above the board. `?` marks a decision
+and `>` an action, both here and on phase rows. Decisions show the question and wait time when space
+allows, oldest first. Actions follow in ID order with their next step. A gate takes priority when an item
+has both. Press **? Decision** or **> Action** to strike through that label and hide its rows.
+Press again to restore them. The count and five-row limit apply after filtering. Both controls remain
+available with both kinds hidden. The selection survives refreshes in this session and leaves the phase
+board below the divider unchanged. Select a row for its details or **+N more** to see all pending items on the web.
 
 The mod never changes wip's items or state: it reads `wip state --json` once at the start and once every five
 seconds, one process at a time, with a four-second timeout. A failed read keeps the last board on screen and shows

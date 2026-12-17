@@ -12,6 +12,14 @@ wip web stop       # stop this project's servers (--port N: only that one)
 wip web log -n 20  # the last lines of its log; --follow keeps printing
 ```
 
+**Your turn** lists each item marked by `wip state --attention` once. Decisions come first, oldest gate first,
+then actions by ID. An open gate takes priority over a next step. Select a question to jump to the open gate,
+or an action to read the item. These links leave the decision open. Other open gates appear in a separate warning.
+
+Filter by **All**, **Decisions** or **Actions**, or collapse the list with **Your turn**. The browser remembers
+both choices for this project when storage is available. The **Only mine** checkbox independently limits the
+board to the items waiting on you. Orange Decision and blue Action badges identify them in both board views.
+
 A read-only kanban of the project, served from the binary with nothing external: one board per flow (columns by
 `stage` or by phase; each stage in one blue, more transparent stage after stage, with readable text in the light and
 dark themes, and no colour for a phase without a stage), «Your turn», open gates, running agents, the history with

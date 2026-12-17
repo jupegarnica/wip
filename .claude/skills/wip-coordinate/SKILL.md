@@ -180,7 +180,9 @@ level each phase used.
 
 ## Gates
 
-A gate is a decision of the user on one item.
+A gate is a decision of the user on one item. Write a brief, self-contained question for the web and Kanban.
+Keep longer context and options in the block and its supporting artifact. For a user action outside a gate,
+start `--next` with a verb and name the object (for example, “Review the checkout PR”).
 
 - **What is a gate:** the phases with `gate: ask`, and anything that is irreversible or that another person will
   see (publishing, sending, merging, deleting, changing shared configuration), plus a red that persists after its

@@ -38,6 +38,9 @@ const snapshot = atom({ plugin: "wip-kanban", key: "snapshot" } as const, EMPTY,
 const hiddenFlows = atom({ plugin: "wip-kanban", key: "hiddenFlows" } as const, [] as string[], {
   shape: "hidden-flows-1",
 });
+const hiddenKinds = atom({ plugin: "wip-kanban", key: "hiddenKinds" } as const, [] as string[], {
+  shape: "hidden-kinds-1",
+});
 const web = atom(
   { plugin: "wip-kanban", key: "web" } as const,
   { url: null, lan: null, at: null } as TKanbanWeb,
@@ -126,12 +129,20 @@ function parseState(body: unknown): IParsed | string {
     const signals = isRecord(raw.signals) ? raw.signals : {};
     const alias =
       typeof raw.alias === "string" && raw.alias.trim() !== "" ? raw.alias.trim() : null;
+    const gate = Array.isArray(raw.open_gates) ? raw.open_gates.find(isRecord) : null;
     items.push({
       id: raw.id,
       flow: raw.flow,
       phase: raw.phase,
       alias,
       attention: signals.attention === true,
+      next: typeof raw.next === "string" ? raw.next.trim() : "",
+      gate: gate
+        ? {
+            question: typeof gate.question === "string" ? gate.question.trim() : "",
+            opened: typeof gate.opened_at === "string" ? gate.opened_at : "",
+          }
+        : null,
     });
   }
   return { items, flows };
@@ -376,7 +387,8 @@ function rowOf(
   const index = phases.indexOf(item.phase);
   const known = flow !== null && index >= 0;
   const ratio = !known || phases.length <= 1 ? 0 : index / (phases.length - 1);
-  const head = `${known ? "" : "! "}${item.alias ?? item.id}`;
+  const marker = item.attention ? (item.gate ? "? " : "> ") : "";
+  const head = `${marker}${known ? "" : "! "}${item.alias ?? item.id}`;
   const label = truncate(`${head} ${item.phase}`, width);
   const offset = Math.round(ratio * Math.max(0, width - label.length));
   const name = label.slice(0, Math.min(label.length, head.length));
@@ -401,6 +413,37 @@ function rowOf(
     };
   }
   return { name, phase, offset, color: tone, background: null, attention: false };
+}
+
+function pendingOrder(a: TKanbanItem, b: TKanbanItem): number {
+  if (!!a.gate !== !!b.gate) return a.gate ? -1 : 1;
+  return (
+    (a.gate?.opened ?? "").localeCompare(b.gate?.opened ?? "") ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
+}
+
+function pendingLabel(item: TKanbanItem, width: number) {
+  const marker = item.gate ? "? " : "> ";
+  const minutes = Math.max(
+    0,
+    Math.floor((Date.now() - Date.parse(item.gate?.opened ?? "")) / 60000),
+  );
+  const age =
+    Number.isFinite(minutes) && width >= 12
+      ? ` ${minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h`}`
+      : "";
+  const name = truncate(item.alias ?? item.id, width >= 22 ? Math.floor(width * 0.4) : width);
+  const task = item.gate
+    ? item.gate.question || "Review open gate"
+    : item.next || "Review next step";
+  const head = `${marker}${name}`.replace(/\s+/g, " ");
+  const label = truncate(`${head} ${task.replace(/\s+/g, " ")}`, width - age.length);
+  return {
+    marker: label.slice(0, 1),
+    name: label.slice(1, head.length),
+    detail: label.slice(head.length) + age,
+  };
 }
 
 export const register: Register = (on, options) => {
@@ -535,6 +578,11 @@ export const register: Register = (on, options) => {
       flow,
       items: state.items.filter((i) => i.flow === flow.name),
     }));
+    const excluded = await read($, hiddenKinds);
+    const attention = rows.flatMap((r) => r.items.filter((i) => i.attention));
+    const pending = attention
+      .filter((i) => !excluded.includes(i.gate ? "Decision" : "Action"))
+      .sort(pendingOrder);
     const allHidden = state.flows.length > 0 && visible.length === 0;
     const anyItems = rows.some((r) => r.items.length > 0);
     const noReadYet = state.error !== null && state.lastGoodAt === null;
@@ -542,6 +590,61 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column">
         {state.error !== null && <Text color="yellow">{state.error}</Text>}
+        {attention.length > 0 && (
+          <Box key="your-turn" flexDirection="column">
+            <Box flexDirection="row" flexWrap="wrap" columnGap={2} width={width}>
+              <Text dimColor>
+                {truncate(
+                  width < 14 ? `Turn · ${pending.length}` : `Your turn · ${pending.length}`,
+                  width,
+                )}
+              </Text>
+              {["Decision", "Action"].map((kind) => {
+                const off = excluded.includes(kind);
+                const mark = kind === "Decision" ? "?" : ">";
+                return (
+                  <Button
+                    key={`turn:${kind}`}
+                    plain
+                    label={`${off ? "Show" : "Hide"} ${kind}s`}
+                    onPress={() => {
+                      void update($, hiddenKinds, (current) =>
+                        current.includes(kind)
+                          ? current.filter((k) => k !== kind)
+                          : [...current, kind],
+                      );
+                    }}
+                  >
+                    <Text color={scheme === "light" ? "#707780" : "#949BA5"} strikethrough={off}>
+                      {truncate(`${mark} ${kind}`, width)}
+                    </Text>
+                  </Button>
+                );
+              })}
+            </Box>
+            {pending.slice(0, 5).map((item) => {
+              const href = itemHref(base, item.flow, item.id);
+              const parts = pendingLabel(item, width);
+              const label = (
+                <Text>
+                  <Text color={item.gate ? "yellow" : "blue"}>{parts.marker}</Text>
+                  <Text>{parts.name}</Text>
+                  <Text color={scheme === "light" ? "#525866" : "#BFC5CE"}>{parts.detail}</Text>
+                </Text>
+              );
+              return href ? <Link href={href}>{label}</Link> : label;
+            })}
+            {pending.length > 5 &&
+              (linkable ? (
+                <Link href={new URL("/#env", base).toString()}>
+                  <Text>{truncate(`+${pending.length - 5} more`, width)}</Text>
+                </Link>
+              ) : (
+                <Text>{truncate(`+${pending.length - 5} more`, width)}</Text>
+              ))}
+            <Text dimColor>{"─".repeat(width)}</Text>
+          </Box>
+        )}
         {rows.map(({ flow, items }) => (
           <Box key={`flow:${flow.name}`} flexDirection="column">
             {items.map((item) => {

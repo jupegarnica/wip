@@ -40,9 +40,20 @@
         <button type="button" data-view="history" aria-pressed="false" title="Every item of every flow, open and archived">History</button>
       </fieldset>
     </div>
-    <section id="gates" class="gates" aria-label="Open gates" hidden><h2>✋ Open gates</h2><ul id="gates-list" class="gates-list"></ul></section>
+    <section id="gates" class="gates" aria-label="Open gates" hidden><h2>⚠ Open gates outside your turn</h2><ul id="gates-list" class="gates-list"></ul></section>
     <section id="env" class="env" aria-label="Your turn">
-      <div class="env-block env-tetoca"><h2>👉 Your turn</h2><ol id="env-tetoca" class="env-list"><li class="muted">loading…</li></ol></div>
+      <div class="turn-bar">
+        <button type="button" class="btn" id="turn-toggle" aria-expanded="true" aria-controls="turn-body">Your turn</button>
+        <label id="mine-label"><input type="checkbox" id="mine"> Only mine</label>
+      </div>
+      <div id="turn-body">
+        <div class="turn-bar" id="turn-filters">
+          <button type="button" class="btn btn--small" data-turn="All">All</button>
+          <button type="button" class="btn btn--small" data-turn="Decisions">Decisions</button>
+          <button type="button" class="btn btn--small" data-turn="Actions">Actions</button>
+        </div>
+        <ol id="env-tetoca" class="env-list"><li class="muted">loading…</li></ol>
+      </div>
     </section>
   </header>
   <main id="board" class="board"></main>

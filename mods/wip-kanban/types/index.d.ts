@@ -7,6 +7,8 @@ export type TKanbanItem = {
   alias: string | null;
   /** `signals.attention`: the row whose id (or alias) gets the stage's solid background. */
   attention: boolean;
+  next: string;
+  gate: { question: string; opened: string } | null;
 };
 
 /** A column of the flow's stage ramp, as `src/board.ts` computes it for the web. */
@@ -57,6 +59,7 @@ declare module "claude-code" {
     "wip-kanban": {
       snapshot: Shaped<TKanbanSnapshot>;
       hiddenFlows: Shaped<string[]>;
+      hiddenKinds: Shaped<string[]>;
       web: Shaped<TKanbanWeb>;
     };
   }

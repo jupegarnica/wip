@@ -1709,6 +1709,34 @@ describe("wip web · rendered Markdown (F-WEB-02)", () => {
     }
   });
 
+  test("Your turn counts each item once, prioritises gates and filters the board independently", async () => {
+    const p = board();
+    ok(p, ["wait", "A1", "user", "--next", "Review PR"]);
+    itemInPlan(p, "T5");
+    ok(p, ["gate", "open", "T5", "--question", "Approve release?"]);
+    const dom = await page(p, "/");
+    const doc = dom.window.document;
+    const rows = () =>
+      Array.from(doc.querySelectorAll("#env-tetoca button")).map((n) => n.textContent);
+    try {
+      await until(() => doc.querySelector(".turn-question"));
+      expect(rows()).toEqual(["Approve the plan?", "Approve release?", "Review PR"]);
+      expect(doc.querySelector("#gates")?.hasAttribute("hidden")).toBe(true);
+      expect(doc.querySelector('[data-turn="Decisions"]')?.textContent).toBe("Decisions · 2");
+      doc.querySelector<HTMLButtonElement>('[data-turn="Actions"]')?.click();
+      expect(rows()).toEqual(["Review PR"]);
+      doc.querySelector<HTMLInputElement>("#mine")?.click();
+      expect(doc.querySelectorAll(".card")).toHaveLength(3);
+      expect(doc.querySelectorAll(".card .decision")).toHaveLength(2);
+      expect(doc.querySelectorAll(".card .action")).toHaveLength(1);
+      doc.querySelector<HTMLButtonElement>("#turn-toggle")?.click();
+      expect(doc.querySelector("#turn-body")?.hasAttribute("hidden")).toBe(true);
+      expect(rows()).toEqual(["Review PR"]);
+    } finally {
+      dom.window.close();
+    }
+  });
+
   test("an item with an alias shows it on cards, history, panel, your turn, gates and running agents while keeping the real id", async () => {
     const p = board();
     ok(p, ["set", "T1", "alias=Plan approval"]);
@@ -1745,7 +1773,7 @@ describe("wip web · rendered Markdown (F-WEB-02)", () => {
       expect(keys).toContain("id");
       expect(values[keys.indexOf("id")]).toBe("T1");
 
-      const gate = await until(() => doc.querySelector("#gates-list .gate .gate-id"));
+      const gate = await until(() => doc.querySelector("#env-tetoca li strong > *"));
       expect(gate.textContent).toBe("Plan approval");
       expect(gate.getAttribute("title")).toContain("T1");
 
