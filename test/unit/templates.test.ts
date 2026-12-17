@@ -198,16 +198,22 @@ describe("agent templates (F-AGE-01, F-AGE-02, F-AGE-14)", () => {
       expect({ clause, found: start.includes(clause) }).toEqual({ clause, found: true });
     }
     expect(start).not.toContain("LAN <lan URL>");
-    expect(start).toContain("or its Local URL only when the `LAN:` one says `off`");
     for (const gone of ["39100", "39109", "--port <N>", "for each port", ".wip/web.pid"]) {
       expect({ gone, found: coordinator.includes(gone) }).toEqual({ gone, found: false });
     }
     expect(start).not.toContain("return that line");
+    expect(start).toContain("Leave `wip web` running");
     const kanban = section(coordinator, "## The kanban");
-    expect(kanban).toContain("The watcher of step 4");
-    expect(start).toContain("**4b, watcher.**");
-    expect(start).toContain("once for the PID and the URL, then waits on that PID");
-    expect(start).toContain("kanban down · restart it by hand");
+    for (const gone of [
+      "**4b, watcher.**",
+      "Monitor",
+      "waits on that PID",
+      "kanban down · restart it by hand",
+      "The watcher of step 4",
+    ]) {
+      expect({ gone, start: start.includes(gone) }).toEqual({ gone, start: false });
+      expect({ gone, kanban: kanban.includes(gone) }).toEqual({ gone, kanban: false });
+    }
     expect(kanban).toContain(
       'Never start it again, nor `"$WIP_BIN" web stop`, unless the user asks',
     );

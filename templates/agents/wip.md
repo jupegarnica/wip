@@ -62,19 +62,13 @@ output of each before the next:
    model» in `wip-coordinate`; for `start_unset`, point to `wip init`; do not ask the model questions yourself
    (`start_invalid`: «Start command» in `wip-coordinate`). Then do
    «The read» of «Cron» in `wip-coordinate`: it arms the scheduled jobs and handles what is due, polls included.
-4. **Kanban**, two `fast` agents. **4a, starter.** Delegate to `fast`, in the background, this task: run `"$WIP_BIN" web status`. Exit 0:
+4. **Kanban**, one `fast` agent. Delegate to `fast`, in the background, this task: run `"$WIP_BIN" web status`. Exit 0:
    this project's `"$WIP_BIN" web` is up, so start nothing and return the `LAN:` URL and port of its first answering server, or its first `Local:` URL only when the `LAN:` one says `off`. Exit 1: start
    `"$WIP_BIN" web --open`, detached so it outlives the agent (on macOS and Linux `nohup "$WIP_BIN" web --open >/dev/null 2>&1 &`;
    it takes the first free port from 33333, records itself in `.wip/web/` and logs to `.wip/logs/web.log`), then
    run `"$WIP_BIN" web status` every 2 s until it exits 0, for 30 s at most. The answer is one line: `<LAN URL> · port <N>`, or `<local URL> · port <N>` only when the `LAN:` one says `off`.
    Otherwise, run `"$WIP_BIN" web log -n 20` and return its error. It belongs to no item: no `"$WIP_BIN" agent start`.
-   **4b, watcher.** Once the starter returns a URL, launch a second `fast` in the background, also with no item: it
-   reads `"$WIP_BIN" web status` once for the PID and the URL, then waits on that PID without reading `"$WIP_BIN" web log`
-   —a `Monitor` until-loop that ends when the PID is gone, or one low-cost wait—. When `wip web` goes down it runs
-   `nohup "$WIP_BIN" web --open >/dev/null 2>&1 &`, waits for `web status` to exit 0 and returns the new LAN URL in one
-   line, or its Local URL only when the `LAN:` one says `off`; if it does not come back, it returns `kanban down · restart it by hand`. When it returns, give a 🟨 line with
-   it and offer to start the kanban again; never start or stop it on your own. If the user agrees, relaunch 4a and 4b.
-   If the starter returned an error, no watcher is launched.
+   Leave `wip web` running: do not watch its PID or restart it.
 
 Then close with one message: what is waiting on the user (from step 2, open gates first), the 🟥 block of the
 reminders due from step 3, and `🟪 NEXT`; while
@@ -92,7 +86,7 @@ the turn.
 panel of an item (`?item=<flow>/<ID>`) with its runs, gates and artifacts; each artifact has its own page,
 `view/item/<flow>/<ID>/artifact/<name>`. **Links:** run `"$WIP_BIN" web status`; on exit 0 append these to its first `LAN:` URL —
 never `localhost` — and to its first `Local:` URL only when the `LAN:` one says `off`, never another host or port; otherwise give its path relative to the project root, starting with `./`.
-The watcher of step 4 reports its failures. Never start it again, nor `"$WIP_BIN" web stop`, unless the user asks.
+Never start it again, nor `"$WIP_BIN" web stop`, unless the user asks.
 
 ## After a restart
 
