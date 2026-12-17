@@ -1203,3 +1203,61 @@ html:has(.page-view) {
     max-width: 260px;
   }
 }
+
+.turn-bar,
+.turn-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 14px;
+}
+#mine-label {
+  margin-left: auto;
+}
+#turn-filters {
+  margin: 6px 0;
+}
+#turn-filters [aria-pressed="true"] {
+  background: var(--text);
+  color: var(--surface);
+}
+#env-tetoca {
+  padding: 0;
+  list-style: none;
+}
+.turn-row {
+  padding: 5px 0;
+  border-top: 1px solid var(--border);
+}
+.turn-question {
+  flex: 1 1 320px;
+  background: transparent;
+  border: none;
+  padding: 2px;
+  text-align: left;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.turn-question:hover,
+.turn-question:focus-visible {
+  text-decoration: underline;
+}
+.turn-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.turn-badge.decision {
+  background: #ffdfb8;
+  color: #803700;
+}
+.turn-badge.action {
+  background: #d7ecff;
+  color: #124d88;
+}

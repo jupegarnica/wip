@@ -188,7 +188,12 @@ function paintStage(node, paint) {
 function paintCard(node, item, changed) {
   openable(node, item);
   paintStage(node, item);
-  if (item.signals.attention) node.classList.add("card--attention");
+  if (item.signals.attention) {
+    node.classList.add("card--attention");
+    const badge = turnBadge(item);
+    node.setAttribute("aria-label", `${itemLabel(item)}: ${badge.textContent} details`);
+    node.appendChild(badge);
+  }
   if (changed) node.classList.add("changed");
 }
 
@@ -337,12 +342,17 @@ function setCollapsed(name, next) {
 function render(data) {
   const scroll = { x: window.scrollX, y: window.scrollY, flows: {} };
   for (const s of board.querySelectorAll(".stages")) scroll.flows[s.dataset.flow] = s.scrollLeft;
+  const cardFocus = document.activeElement?.closest(".card[data-id]");
+  const linkFocus = cardFocus && document.activeElement.href;
   const focused = document.activeElement?.closest("[data-flow-toggle]");
   const focusedFlow = focused && board.contains(focused) ? focused.dataset.flowToggle : null;
   const nextCards = new Map();
   const frag = document.createDocumentFragment();
   for (const flow of data.flows) {
-    const items = data.items.filter((i) => i.flow === flow.name);
+    const items = data.items.filter(
+      (i) => i.flow === flow.name && (!mine.checked || i.signals.attention),
+    );
+    if (mine.checked && !items.length) continue;
     const isCollapsed = collapsed.has(flow.name);
     const stagesId = `flow-${flow.name}-stages`;
     const section = el("section", "flow");
@@ -386,11 +396,19 @@ function render(data) {
   }
   if (!data.flows.length) {
     frag.appendChild(el("p", "empty", "No flows in `<defs>/skills/wip-flow-*/`: run `wip init`."));
+  } else if (mine.checked && !frag.childNodes.length) {
+    frag.appendChild(el("p", "empty", "All caught up"));
   } else if (!data.items.length) {
     frag.appendChild(el("p", "empty", "No open items."));
   }
   board.replaceChildren(frag);
   prevCards = nextCards;
+  if (cardFocus) {
+    const card = board.querySelector(`.card[data-id="${CSS.escape(cardFocus.dataset.id)}"]`);
+    const link =
+      linkFocus && Array.from(card?.querySelectorAll("a") || []).find((a) => a.href === linkFocus);
+    (link || card || mine).focus({ preventScroll: true });
+  }
   if (focusedFlow) {
     const again = board.querySelector(`[data-flow-toggle="${CSS.escape(focusedFlow)}"]`);
     if (again) again.focus();
@@ -443,11 +461,13 @@ async function poll() {
       if (text !== lastText) {
         lastData = JSON.parse(text);
         render(lastData);
-        renderTetoca(lastData.your_turn);
+        renderInbox();
         lastText = text;
       }
       // Every round: the ages move even when the board does not.
-      renderGates(lastData.open_gates);
+      for (const age of envTetoca.querySelectorAll("[data-since]")) {
+        age.textContent = since(age.dataset.since, Date.now());
+      }
       renderPolling(lastData.polling);
       renderScheduled(lastData.crons);
       renderAgents(lastData.running);
@@ -497,7 +517,7 @@ function clockTime(isoText) {
   });
 }
 
-// ---- Open gates: one line per gate above «Your turn»; hidden when there is none --------------------------------
+// Gates that need attention from someone else, or have inconsistent ownership.
 
 function renderGates(gates) {
   const list = Array.isArray(gates) ? gates : [];
@@ -518,24 +538,121 @@ function renderGates(gates) {
   gatesList.replaceChildren(frag);
 }
 
-// ---- «Your turn»: what `wip state --attention` lists -------------------------------------------------------------
+const mine = document.getElementById("mine");
+const turnToggle = document.getElementById("turn-toggle");
+const turnBody = document.getElementById("turn-body");
+const turnFilters = document.querySelectorAll("[data-turn]");
+let turnFilter = "All";
+let folded = false;
+let turnKey;
 
-function renderTetoca(items) {
+function turnBadge(item) {
+  return item.open_gates.length
+    ? el("span", "turn-badge decision", "Decision")
+    : el("span", "turn-badge action", "Action");
+}
+
+function restoreInbox(project) {
+  turnKey = `wip-web.turn.${project}`;
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(turnKey));
+    if (Array.from(turnFilters).some((b) => b.dataset.turn === saved?.filter))
+      turnFilter = saved.filter;
+    folded = saved?.folded === true;
+  } catch (_) {
+    // Keep defaults when storage is disabled.
+  }
+  if (window.location.hash === "#env") {
+    folded = false;
+    turnFilter = "All";
+  }
+  if (lastData) renderInbox();
+}
+
+function updateInbox() {
+  if (turnKey) {
+    try {
+      window.localStorage.setItem(turnKey, JSON.stringify({ filter: turnFilter, folded }));
+    } catch (_) {
+      // The selection still lasts for this page.
+    }
+  }
+  if (lastData) renderInbox();
+}
+
+mine.addEventListener("change", () => {
+  if (lastData) render(lastData);
+});
+turnToggle.addEventListener("click", () => {
+  folded = !folded;
+  updateInbox();
+});
+for (const button of turnFilters) {
+  button.addEventListener("click", () => {
+    turnFilter = button.dataset.turn;
+    updateInbox();
+  });
+}
+
+function renderInbox() {
+  const active = envTetoca.contains(document.activeElement) ? document.activeElement : null;
+  const filterActive = document.activeElement?.hasAttribute("data-turn");
+  const pending = lastData.items.filter((i) => i.signals.attention);
+  const ids = new Set(pending.map((i) => i.id));
+  renderGates(lastData.open_gates.filter((g) => !ids.has(g.item_id)));
+  const decisions = pending
+    .filter((i) => i.open_gates.length)
+    .sort(
+      (a, b) =>
+        a.open_gates[0].opened_at.localeCompare(b.open_gates[0].opened_at) || sortById(a, b),
+    );
+  const actions = pending.filter((i) => !i.open_gates.length).sort(sortById);
+  const lists = { All: [...decisions, ...actions], Decisions: decisions, Actions: actions };
+  turnToggle.textContent = pending.length
+    ? `${folded ? "▸" : "▾"} Your turn · ${pending.length}`
+    : "Your turn · All caught up";
+  turnToggle.disabled = !pending.length;
+  turnBody.hidden = folded || !pending.length;
+  turnToggle.setAttribute("aria-expanded", String(!turnBody.hidden));
+  for (const button of turnFilters) {
+    const key = button.dataset.turn;
+    button.textContent = `${key} · ${lists[key].length}`;
+    button.setAttribute("aria-pressed", String(key === turnFilter));
+  }
   const frag = document.createDocumentFragment();
-  if (!items?.length) frag.appendChild(el("li", "muted", "nothing waits on you"));
-  for (const t of items || []) {
-    const li = el("li");
-    li.appendChild(detailButton(t.flow, t.id));
+  for (const item of lists[turnFilter]) {
+    const gate = item.open_gates[0];
+    const li = el("li", "turn-row");
+    li.appendChild(turnBadge(item));
     const strong = el("strong");
-    strong.appendChild(idWithLinks(t));
+    strong.appendChild(idWithLinks(item));
     li.appendChild(strong);
-    li.appendChild(document.createTextNode(` · ${t.flow} · ${t.phase}`));
-    if (t.title) li.appendChild(document.createTextNode(` · ${t.title}`));
-    for (const q of t.questions) li.appendChild(el("div", null, `✋ ${q}`));
-    if (t.next) li.appendChild(el("div", "next", `→ ${t.next}`));
+    li.appendChild(el("span", "muted", `${item.flow} · ${item.phase}`));
+    const open = detailButton(item.flow, item.id);
+    open.className = "turn-question";
+    open.textContent = gate ? gate.question?.trim() || "Review open gate" : item.next;
+    open.setAttribute("aria-label", `${itemLabel(item)} · ${open.textContent}`);
+    if (gate) {
+      open.dataset.gate = "true";
+      const age = el("span", "gate-age", since(gate.opened_at, Date.now()));
+      age.dataset.since = gate.opened_at;
+      age.title = clockTime(gate.opened_at);
+      li.appendChild(age);
+    }
+    li.appendChild(open);
     frag.appendChild(li);
   }
+  if (!lists[turnFilter].length)
+    frag.appendChild(el("li", "muted", `No pending ${turnFilter.toLowerCase()}`));
   envTetoca.replaceChildren(frag);
+  if ((active || filterActive) && !pending.length) {
+    (mine.closest("[hidden]") ? tabLock : mine).focus({ preventScroll: true });
+  } else if (active) {
+    const again = Array.from(envTetoca.querySelectorAll("button, a")).find((b) =>
+      active.href ? b.href === active.href : b.dataset.open === active.dataset.open,
+    );
+    (again || turnToggle).focus({ preventScroll: true });
+  }
 }
 
 // ---- Footer: polling ---------------------------------------------------------------------------------------------
@@ -1035,6 +1152,10 @@ async function loadPanel() {
       } else if (text !== panelRaw) {
         updatePanelTotals(data.totals);
       }
+      if (ref.gate) {
+        panelBody.querySelector(".open-gate")?.scrollIntoView?.({ block: "nearest" });
+        ref.gate = false;
+      }
       panelRaw = text;
     } else {
       panelText = null;
@@ -1123,9 +1244,9 @@ function markOpenCard() {
   }
 }
 
-function openPanel(flow, id, { focus = true } = {}) {
+function openPanel(flow, id, { focus = true, gate = false } = {}) {
   if (!flow || !id) return;
-  const ref = { flow, id };
+  const ref = { flow, id, gate };
   if (!sameRef(ref, openRef)) {
     viewer = null;
     panelText = null;
@@ -1188,7 +1309,7 @@ board.addEventListener("keydown", (e) => {
 document.body.addEventListener("click", (e) => {
   if (!e.target.closest("#gates, #env, #foot")) return;
   const b = e.target.closest("[data-open]");
-  if (b) openPanel(b.dataset.flow, b.dataset.open);
+  if (b) openPanel(b.dataset.flow, b.dataset.open, { gate: !!b.dataset.gate });
 });
 panelBody.addEventListener("click", (e) => {
   const b = e.target.closest("[data-artifact]");
@@ -1406,6 +1527,7 @@ function setViewParam() {
 function paintView() {
   for (const b of viewButtons) b.setAttribute("aria-pressed", String(b.dataset.view === view));
   board.hidden = view === "history";
+  document.getElementById("mine-label").hidden = board.hidden;
   historyBox.hidden = view !== "history";
 }
 
@@ -1479,6 +1601,7 @@ async function loadProject() {
     });
     const health = await res.json();
     const name = String(health.name || "");
+    restoreInbox(health.project || name);
     if (name) {
       projectName.textContent = name;
       projectName.title = name;

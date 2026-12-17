@@ -96,6 +96,8 @@ interface IItem {
   phase: string;
   alias?: string | null;
   attention?: boolean;
+  next?: string;
+  open_gates?: TJson[];
 }
 
 function stateJson(
@@ -114,6 +116,8 @@ function stateJson(
         flow: i.flow,
         phase: i.phase,
         alias: i.alias ?? null,
+        next: i.next,
+        open_gates: i.open_gates,
         signals: { attention: i.attention === true, incoherent: [] },
       })),
       board: { flows },
@@ -280,7 +284,9 @@ function rowText(tree: unknown, label: string): INode | undefined {
 
 /** One item's row: the outer Text and its nested name and phase Texts. */
 function rowSpans(tree: unknown, label: string): { outer?: INode; name?: INode; phase?: INode } {
-  const outer = rowText(tree, label);
+  const outer = textNodes(tree).find(
+    (n) => drawnText(n).includes(label) && textNodes(n.children).length === 2,
+  );
   const spans = nodes(outer?.children).filter((n) => n.type === "Text");
   return { outer, name: spans[0], phase: spans[1] };
 }
@@ -1193,7 +1199,7 @@ test("a linked row keeps the row's colours: the Link wraps the outer Text and pa
   await start($, w);
   const tree = await (await mount($, "terminal", 40)).drawn();
   const links = nodes(tree).filter((n) => n.type === "Link");
-  expect(links).toHaveLength(2);
+  expect(links).toHaveLength(3);
 
   const normal = links.find((n) => drawnText(n).includes("K1")) as INode;
   expect(normal.children).toHaveLength(1);
@@ -1214,7 +1220,7 @@ test("a linked row keeps the row's colours: the Link wraps the outer Text and pa
   expect(styleOf(normalSpans[1]).color).toBeUndefined();
   expect(styleOf(normalSpans[1]).backgroundColor).toBeUndefined();
 
-  const attention = links.find((n) => drawnText(n).includes("K2")) as INode;
+  const attention = links.find((n) => drawnText(n).includes("K2 plan")) as INode;
   const attentionOuter = nodes(attention.children)[0] as INode;
   expect(attentionOuter.type).toBe("Text");
   expect(drawnText(attentionOuter)).toContain("K2 plan");
@@ -1488,4 +1494,78 @@ test("no items says so, and the tree validates in dock and inline on terminal an
       await ui.unmount();
     }
   }
+});
+
+test("Your turn groups by item, decisions first, and links overflow", async ($, on) => {
+  const item = { flow: "development", phase: "plan", attention: true, next: "Check PR" };
+  const items = [
+    { ...item, id: "Z", open_gates: [{ question: "Approve?", opened_at: "2026-01-02" }] },
+    { ...item, id: "Y", open_gates: [{ question: "", opened_at: "2026-01-01" }] },
+    ...["D", "C", "B", "A"].map((id) => ({ ...item, id })),
+    { ...item, id: "X", attention: false },
+  ];
+  const w = world({ reply: async () => ({ exitCode: 0, stdout: stateJson(items), stderr: "" }) });
+  bottom(on, w);
+  const clock = mock.clock(on);
+  await start($, w);
+  const ui = await mount($, "terminal", 40);
+  const tree = await ui.drawn();
+  const links = nodes(tree).filter((n) => n.type === "Link");
+  expect(links.slice(0, 6).map((n) => drawnText(n).split(" ").slice(0, 2).join(" "))).toEqual([
+    "? Y",
+    "? Z",
+    "> A",
+    "> B",
+    "> C",
+    "+1 more",
+  ]);
+  const heading = rowText(tree, "Your turn");
+  expect(styleOf(heading).dimColor).toBe(true);
+  expect(styleOf(heading).bold).toBeUndefined();
+  const [, question, id, detail] = textNodes(links[1]);
+  expect(drawnText(question)).toBe("?");
+  expect(styleOf(question).color).toBe("yellow");
+  expect(drawnText(id)).toBe(" Z");
+  expect(styleOf(id).color).toBeUndefined();
+  expect(drawnText(detail)).toMatch(/Approve\? \d+[hm]$/);
+  expect(styleOf(detail).color).toBe("#BFC5CE");
+  const [, action, alias, next] = textNodes(links[2]);
+  expect(drawnText(action)).toBe(">");
+  expect(styleOf(action).color).toBe("blue");
+  expect(styleOf(alias).color).toBeUndefined();
+  expect(styleOf(next).color).toBe("#BFC5CE");
+  expect(drawnText(links[0])).toContain("Review open gate");
+  expect(drawnText(links[1])).toContain("Approve?");
+  expect(drawnText(links[2])).toContain("Check PR");
+  expect(links[5]?.props.href).toContain("/#env");
+  expect(drawnText(tree)).toContain(`+1 more${"─".repeat(40)}${drawnText(links[6])}`);
+  await ui.press({ key: "turn:Decision" });
+  await clock.advance(5000);
+  const actionsOnly = await ui.drawn();
+  expect(drawnText(actionsOnly)).toContain("Your turn · 4");
+  expect(drawnText(actionsOnly)).not.toContain("Approve?");
+  expect(drawnText(actionsOnly)).toContain("> D Check PR");
+  expect(styleOf(rowText(actionsOnly, "? Decision")).strikethrough).toBe(true);
+  await ui.press({ key: "turn:Action" });
+  const neither = await ui.drawn();
+  expect(drawnText(neither)).toContain("Your turn · 0");
+  expect(drawnText(neither)).not.toContain("Check PR");
+  expect(drawnText(neither)).not.toContain("+1 more");
+  expect(drawnText(neither)).toContain("Z plan");
+  expect(styleOf(rowText(neither, "> Action")).strikethrough).toBe(true);
+  await ui.press({ key: "turn:Decision" });
+  expect(drawnText(await ui.drawn())).toContain("Your turn · 2");
+  await ui.press({ key: "turn:Action" });
+  expect(drawnText(await ui.drawn())).toContain("+1 more");
+  await ui.press({ key: "filter:development" });
+  expect(drawnText(await ui.drawn())).not.toContain("Your turn");
+  expect(drawnText(await ui.drawn())).not.toContain("─");
+  await ui.press({ key: "filter:development" });
+  await ui.unmount();
+  const narrow = await mount($, "terminal", 12);
+  const narrowTree = await narrow.drawn();
+  expect(drawnText(narrowTree).match(/─+/g)).toEqual(["─".repeat(12)]);
+  const clipped = nodes(narrowTree).filter((n) => n.type === "Link");
+  expect(clipped.every((n) => drawnText(n).length <= 12)).toBe(true);
+  await narrow.unmount();
 });
