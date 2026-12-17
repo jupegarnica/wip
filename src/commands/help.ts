@@ -159,6 +159,23 @@ export const COMMANDS: readonly ICommandSpec[] = [
     ],
   },
   {
+    name: "unarchive",
+    summary: "Reopen an archived item in a phase of its flow",
+    usage: ["wip unarchive <ID> --phase <phase> --reason <reason> [--wait W] [--next T]"],
+    options: ["phase", "reason", "wait", "next"],
+    flags: [],
+    notes: [
+      "--phase and --reason are required: --reason is trimmed and must not be empty (exit 2 otherwise).",
+      "Only archived items reopen: an open item exits 3 (move it with `wip phase`); an unknown ID exits 4.",
+      "The target may be any phase of the item's flow, terminal included, with no `next`/`from_any` transition check and no --force; an unknown phase or one of another flow exits 3 with I1.",
+      "Waiting resolves like `wip phase`: --wait sets waiting_on and --next (or null); without --wait the phase's waiting_default applies, with the no_agent warning and waiting_on user plus next `launch <phase>` when it defaults to agent and no agent runs; --next overrides the computed next step.",
+      "assertItem enforces I2/I3/I4 before commit, so an invalid wait (for example --wait none in a non-terminal phase, or --wait user without --next) exits 3 and leaves the item archived with no new event.",
+      "Resolution loads the item's flow through writeFlow: an item in a disabled flow exits 3 with the disabled-flow message like every other write command.",
+      "It updates status, archived_at, phase, waiting_on and next and appends an `unarchive` event (phase, text `unarchived in <phase>: <reason>`, data {from, to, reason, waiting_on, next}); id, flow, title, alias, fields, artifact_dir, history, runs, gates and crons stay as they are.",
+      "Database only: it creates no folder and never restores files `wip archive` or `wip prune` moved to the trash.",
+    ],
+  },
+  {
     name: "prune",
     summary: "Move an archived item's dependencies, builds and tmp/ scratch to the system trash",
     usage: [

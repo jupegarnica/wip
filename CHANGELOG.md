@@ -4,6 +4,22 @@ Each version lists its changes. A version that changes the database schema says 
 command of that version migrates a project's database one way (an older wip then refuses it with exit 10) and keeps
 a copy of it in `.wip/backups/db/` first. While `0.x`, a schema change is a minor bump.
 
+## 0.10.0 (unreleased)
+
+- New `wip unarchive <ID> --phase <phase> --reason <reason> [--wait W] [--next T]`: reopens an archived item in any
+  phase of its flow without creating a new ID, records an `unarchive` event with the reason and the previous phase,
+  and resolves waiting like `wip phase` (`--wait`/`--next`, or the phase's `waiting_default` with its `no_agent`
+  warning). The id, flow, title, alias, fields, history, runs, gates and crons stay intact. An open item exits 3
+  (use `wip phase`), a disabled flow exits 3, and files `wip archive`/`wip prune` moved to the trash are not
+  restored.
+- Schema v6 adds `unarchive` to the `events.kind` CHECK constraint by rebuilding `events`, keeping every event's ID,
+  row and the `events_item_ts` index.
+
+### Upgrade notes
+
+- Schema v6: any command of this version migrates a project's database to schema v6 one way, copies it to
+  `.wip/backups/db/` first, and an older wip then refuses the migrated database with exit 10.
+
 ## 0.9.0 (2026-12-17)
 
 - The web board groups pending decisions and actions in **Your turn**, with one entry per item, filters and links

@@ -16,6 +16,7 @@
 | `wip show <ID>`                                 | one item with its runs, gates, history and totals (clock and work time)                                        |
 | `wip state [--attention]`                       | every item and what it waits on                                                                                |
 | `wip archive <ID> [--no-prune]`                 | archive an item with nothing running nor open; prunes its folder to the trash                                  |
+| `wip unarchive <ID> --phase P --reason R`       | reopen an archived item in a phase of its flow, recording an `unarchive` event with the reason                 |
 | `wip prune <ID>\|--archived [--dry-run]`        | move an archived item's dependencies, builds and `tmp/` scratch to the trash                                   |
 | `wip session start`                             | a coordinator (re)starts: runs left running become `orphaned`                                                  |
 | `wip check [<ID>]`                              | the invariants (exit 1 on findings) and the warnings                                                           |
@@ -29,6 +30,14 @@
 `wip set` writes the item columns `title` and `alias` on every flow, or a field the flow declares. `alias` is
 trimmed, refuses an empty value and clears with `alias=none`; it is not unique and never replaces the id as the key
 for paths, links and the API.
+
+`wip unarchive` reopens an archived item in a phase of its flow: `--phase` and `--reason` are required, `--reason`
+is trimmed and must not be empty, and only archived items reopen (an open item exits 3: use `wip phase`). The target
+may be any phase of the flow, terminal included, with no `next`/`from_any` transition check and no `--force`.
+Waiting resolves like `wip phase`: with `--wait`/`--next`, or the phase's `waiting_default` and its `no_agent`
+warning. It records an `unarchive` event carrying the reason and the previous phase, and keeps the item's identity,
+fields, history, runs, gates and crons intact. It is database-only: it creates no folder and pruned files stay
+pruned.
 
 Every command accepts `--json` (envelope `{ok, item, events, warnings, message, data}`) and `--help`. Exit codes:
 0 ok · 1 findings · 2 usage · 3 rejected · 4 not found (or no `.wip/`) · 10 database. `WIP_HOME` points the CLI at

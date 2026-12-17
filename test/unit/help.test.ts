@@ -22,6 +22,7 @@ const V1 = [
   "agent",
   "gate",
   "archive",
+  "unarchive",
   "session",
   "check",
   "flow",

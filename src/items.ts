@@ -161,7 +161,9 @@ export function writeFlow(ctx: ICtx, name: string): IFlow {
   return getFlow(set, name);
 }
 
-/** The item a write command changes, with its flow; archived items only change through `archive`. */
+/**
+ * The item a write command changes, with its flow; archived items only change through `archive` or `unarchive`.
+ */
 export function openItem(ctx: ICtx, id: string): { item: IItemRow; flow: IFlow } {
   const item = getItem(ctx.db, id);
   if (item.status === "archived") throw rejected(`${id} is archived`);

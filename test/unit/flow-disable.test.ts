@@ -118,6 +118,7 @@ describe("wip flow disable / enable", () => {
       ["gate", "close", "a-1", "--answer", "ok"],
       ["gate", "open", "a-2", "--question", "q"],
       ["archive", "a-2"],
+      ["unarchive", "a-3", "--phase", "intake", "--reason", "x"],
       ["poll", "record", "a", "waiting"],
       ["poll", "seen", "a", "waiting", "k"],
     ];
