@@ -4,6 +4,14 @@ Each version lists its changes. A version that changes the database schema says 
 command of that version migrates a project's database one way (an older wip then refuses it with exit 10) and keeps
 a copy of it in `.wip/backups/db/` first. While `0.x`, a schema change is a minor bump.
 
+## 0.9.0 (2026-12-17)
+
+- The web board groups pending decisions and actions in **Your turn**, with one entry per item, filters and links
+  to open gates. **Only mine** narrows the board to items waiting on you.
+- The Kanban mod shows up to five pending items above the board. Click **Decision** or **Action** to hide or
+  show that group without changing the board below.
+- The coordinator template asks for short, self-contained gate questions and clear next actions.
+
 ## 0.8.0 (2026-12-15)
 
 - Every open or archived item has an optional `alias`: `wip set <ID> alias=<text>` stores it trimmed and refuses an
