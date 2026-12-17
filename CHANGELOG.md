@@ -4,7 +4,7 @@ Each version lists its changes. A version that changes the database schema says 
 command of that version migrates a project's database one way (an older wip then refuses it with exit 10) and keeps
 a copy of it in `.wip/backups/db/` first. While `0.x`, a schema change is a minor bump.
 
-## 0.10.0 (unreleased)
+## 0.10.0 (2026-12-17)
 
 - New `wip unarchive <ID> --phase <phase> --reason <reason> [--wait W] [--next T]`: reopens an archived item in any
   phase of its flow without creating a new ID, records an `unarchive` event with the reason and the previous phase,
