@@ -26,6 +26,7 @@ import { setCmd } from "./commands/set.ts";
 import { showCmd } from "./commands/show.ts";
 import { canLaunchBare, startCmd, startLaunch } from "./commands/start.ts";
 import { stateCmd } from "./commands/state.ts";
+import { unarchiveCmd } from "./commands/unarchive.ts";
 import {
   isUpgradeDefsPrompt,
   promptDefsAfterInstall,
@@ -75,6 +76,7 @@ export const HANDLERS: Readonly<Record<string, IHandler>> = {
   show: showCmd,
   start: startCmd,
   state: stateCmd,
+  unarchive: unarchiveCmd,
   upgrade: upgradeCmd,
   version: versionCmd,
   wait: waitCmd,

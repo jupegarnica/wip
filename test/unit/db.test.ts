@@ -144,7 +144,7 @@ describe("schema", () => {
     db.close();
   });
 
-  test("a database built at schema 2 migrates to 3 and keeps its flows enabled", () => {
+  test("a database built at schema 2 migrates to the current schema and keeps its flows enabled", () => {
     const path = freshPath("v2-to-v3");
     mkdirSync(dirname(path), { recursive: true });
     const old = new Database(path, { create: true, strict: true });
@@ -210,7 +210,7 @@ describe("schema", () => {
     expect(copies[0]).toMatch(/^wip\.sqlite\.v3\.\d{8}T\d{6}Z\.\d+$/);
   });
 
-  test("a database built at schema 4 migrates to 5: alias is added, rows and events are kept, the v4 copy comes first", () => {
+  test("a database built at schema 4 migrates to the current schema: alias is added, rows and events are kept, the v4 copy comes first", () => {
     const path = freshPath("v4-to-v5");
     mkdirSync(dirname(path), { recursive: true });
     const old = new Database(path, { create: true, strict: true });
@@ -253,6 +253,57 @@ describe("schema", () => {
     });
     expect(userVersion(copy)).toBe(4);
     copy.close();
+  });
+
+  test("a database built at schema 5 migrates to 6: unarchive is accepted, rows, IDs and the sequence are kept, the v5 copy comes first", () => {
+    const path = freshPath("v5-to-v6");
+    mkdirSync(dirname(path), { recursive: true });
+    const old = new Database(path, { create: true, strict: true });
+    for (const [, sql] of MIGRATIONS.slice(0, 5)) old.exec(sql);
+    old.exec("PRAGMA user_version = 5");
+    old.exec(`INSERT INTO items (id, flow, phase, created_at, updated_at)
+              VALUES ('a', 'f', 'p', '2026-10-30T10:00:00Z', '2026-10-30T10:00:00Z')`);
+    old.exec(`INSERT INTO events (item_id, ts, phase, kind, actor, text, data)
+              VALUES ('a', '2026-10-30T10:00:00Z', 'p', 'phase', 'coordinator', 'created in p', '{"to":"p"}')`);
+    old.exec(`INSERT INTO events (item_id, ts, phase, kind, actor, text, data)
+              VALUES ('a', '2026-10-30T10:05:00Z', 'p', 'archive', 'coordinator', 'archived in p', '{}')`);
+    const dump = (db: { query(sql: string): { all(): unknown[] } }) =>
+      db.query("SELECT * FROM events ORDER BY rowid").all();
+    const before = dump(old);
+    const sequence = old.query("SELECT seq FROM sqlite_sequence WHERE name = 'events'").get() as {
+      seq: number;
+    };
+    old.close();
+    const db = openDb(path);
+    expect(userVersion(db)).toBe(SCHEMA_VERSION);
+    expect(SCHEMA_VERSION).toBe(6);
+    expect(dump(db)).toEqual(before);
+    expect(db.query("SELECT seq FROM sqlite_sequence WHERE name = 'events'").get()).toEqual(
+      sequence,
+    );
+    const index = db
+      .query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'events_item_ts'")
+      .all();
+    expect(index).toEqual([{ name: "events_item_ts" }]);
+    const sql = db
+      .query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'events'")
+      .get() as { sql: string };
+    expect(sql.sql).toContain("STRICT");
+    expect(sql.sql).toContain("'unarchive'");
+    db.exec(`INSERT INTO events (item_id, ts, phase, kind, text, data)
+             VALUES ('a', '2026-10-30T10:10:00Z', 'p', 'unarchive', 'unarchived in p: why', '{}')`);
+    expect(db.query("SELECT id, kind FROM events ORDER BY id").all()).toEqual([
+      { id: 1, kind: "phase" },
+      { id: 2, kind: "archive" },
+      { id: 3, kind: "unarchive" },
+    ]);
+    expect(() =>
+      db.exec("INSERT INTO events (item_id, ts, kind) VALUES ('a', 'x', 'bogus')"),
+    ).toThrow();
+    db.close();
+    const copies = readdirSync(join(dirname(path), "backups", "db"));
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toMatch(/^wip\.sqlite\.v5\.\d{8}T\d{6}Z\.\d+$/);
   });
 
   test("a migration first copies the database as it was to .wip/backups/db/", () => {
