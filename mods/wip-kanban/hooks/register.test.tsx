@@ -98,6 +98,7 @@ interface IItem {
   attention?: boolean;
   next?: string;
   open_gates?: TJson[];
+  agents?: TJson[];
 }
 
 function stateJson(
@@ -118,6 +119,7 @@ function stateJson(
         alias: i.alias ?? null,
         next: i.next,
         open_gates: i.open_gates,
+        agents: i.agents,
         signals: { attention: i.attention === true, incoherent: [] },
       })),
       board: { flows },
@@ -742,6 +744,89 @@ test("desktop with bodyColumns 0 draws at the pane width; a narrow positive widt
   expect(drawnText(narrowRow)).toBe("K2 exec…");
   expect(drawnText(narrowRow).length).toBeLessThanOrEqual(8);
   await narrow.unmount();
+});
+
+test("a running agent prefixes the row with ▶, or ▶ N for two or more, hidden at a gate", async ($, on) => {
+  const w = world({
+    reply: async () => ({
+      exitCode: 0,
+      stdout: stateJson([
+        { id: "K1", flow: "development", phase: "intake", agents: [{ agent: "thinker" }] },
+        {
+          id: "K2",
+          flow: "development",
+          phase: "intake",
+          agents: [{ agent: "thinker" }, { agent: "coder" }],
+        },
+        {
+          id: "K3",
+          flow: "development",
+          phase: "intake",
+          agents: [{ agent: "a" }, { agent: "b" }, { agent: "c" }],
+        },
+        {
+          id: "K4",
+          flow: "development",
+          phase: "intake",
+          alias: "My task",
+          agents: [{ agent: "thinker" }],
+        },
+        {
+          id: "K5",
+          flow: "development",
+          phase: "intake",
+          alias: "Two tasks",
+          agents: [{ agent: "a" }, { agent: "b" }],
+        },
+        {
+          id: "K6",
+          flow: "development",
+          phase: "intake",
+          agents: [{ agent: "thinker" }],
+          open_gates: [{ question: "Approve?", opened_at: "2026-01-01T00:00:00Z" }],
+        },
+        { id: "K7", flow: "development", phase: "intake" },
+      ]),
+      stderr: "",
+    }),
+  });
+  bottom(on, w);
+  mock.clock(on);
+  await start($, w);
+  const tree = await (await mount($, "terminal", 40)).drawn();
+  const k1 = rowSpans(tree, "K1");
+  expect(drawnText(k1.name)).toBe("▶ K1");
+  expect(drawnText(k1.name)).toMatch(/^▶ [^\d]/);
+  expect(drawnText(k1.outer)).toContain("▶ K1 intake");
+  expect(drawnText(rowSpans(tree, "K2").name)).toBe("▶ 2 K2");
+  expect(drawnText(rowSpans(tree, "K3").name)).toBe("▶ 3 K3");
+  expect(drawnText(rowSpans(tree, "My task").name)).toBe("▶ My task");
+  expect(drawnText(rowSpans(tree, "Two tasks").name)).toBe("▶ 2 Two tasks");
+  const gate = rowSpans(tree, "K6");
+  expect(drawnText(gate.name)).toBe("K6");
+  expect(drawnText(gate.outer)).not.toContain("▶");
+  const plain = rowSpans(tree, "K7");
+  expect(drawnText(plain.name)).toBe("K7");
+  expect(drawnText(plain.outer)).not.toContain("▶");
+});
+
+test("a narrow row keeps the ▶ prefix before truncating the id", async ($, on) => {
+  const w = world({
+    reply: async () => ({
+      exitCode: 0,
+      stdout: stateJson([
+        { id: "K1", flow: "development", phase: "execute", agents: [{ agent: "thinker" }] },
+      ]),
+      stderr: "",
+    }),
+  });
+  bottom(on, w);
+  mock.clock(on);
+  await start($, w);
+  const tree = await (await mount($, "terminal", 10)).drawn();
+  const k1 = rowSpans(tree, "K1");
+  expect(drawnText(k1.outer)).toBe("▶ K1 exec…");
+  expect(drawnText(k1.name)).toBe("▶ K1");
 });
 
 test("attention paints the solid stage colour in the dark scheme; a normal row uses the flow tone at full opacity", async ($, on) => {
