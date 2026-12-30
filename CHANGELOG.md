@@ -4,6 +4,12 @@ Each version lists its changes. A version that changes the database schema says 
 command of that version migrates a project's database one way (an older wip then refuses it with exit 10) and keeps
 a copy of it in `.wip/backups/db/` first. While `0.x`, a schema change is a minor bump.
 
+## 0.11.0 (2026-12-30)
+
+- The web board and the Kanban mod show a `▶` badge before an item's id (or alias) while an agent is working on it:
+  `▶` for one running agent and `▶ N` for two or more. Items waiting on the user or on an external (an open gate)
+  show none.
+
 ## 0.10.1 (2026-12-17)
 
 - The coordinator template starts `wip web` once at session start and leaves it running: no second agent watches it
