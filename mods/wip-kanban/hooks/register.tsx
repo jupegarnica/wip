@@ -130,6 +130,8 @@ function parseState(body: unknown): IParsed | string {
     const alias =
       typeof raw.alias === "string" && raw.alias.trim() !== "" ? raw.alias.trim() : null;
     const gate = Array.isArray(raw.open_gates) ? raw.open_gates.find(isRecord) : null;
+    const running = Array.isArray(raw.agents) ? raw.agents.length : 0;
+    const waiting = Array.isArray(raw.open_gates) && raw.open_gates.length > 0;
     items.push({
       id: raw.id,
       flow: raw.flow,
@@ -143,6 +145,8 @@ function parseState(body: unknown): IParsed | string {
             opened: typeof gate.opened_at === "string" ? gate.opened_at : "",
           }
         : null,
+      running,
+      waiting,
     });
   }
   return { items, flows };
@@ -372,6 +376,12 @@ interface IRow {
   attention: boolean;
 }
 
+/** The running badge before the item's name: "" when hidden, "▶ " for one run, "▶ N " for more. */
+function runBadgePrefix(item: TKanbanItem): string {
+  if (item.waiting || item.running === 0) return "";
+  return item.running === 1 ? "▶ " : `▶ ${item.running} `;
+}
+
 /**
  * `<alias or id> <phase>`, placed by the phase's ordinal; the name span paints the stage's solid colour as
  * its background on an attention row, or the flow's tone at full opacity otherwise. The phase span is always
@@ -388,7 +398,7 @@ function rowOf(
   const known = flow !== null && index >= 0;
   const ratio = !known || phases.length <= 1 ? 0 : index / (phases.length - 1);
   const marker = item.attention ? (item.gate ? "? " : "> ") : "";
-  const head = `${marker}${known ? "" : "! "}${item.alias ?? item.id}`;
+  const head = `${marker}${known ? "" : "! "}${runBadgePrefix(item)}${item.alias ?? item.id}`;
   const label = truncate(`${head} ${item.phase}`, width);
   const offset = Math.round(ratio * Math.max(0, width - label.length));
   const name = label.slice(0, Math.min(label.length, head.length));

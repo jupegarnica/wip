@@ -160,7 +160,7 @@ function openable(node, item) {
   node.dataset.id = item.id;
   node.tabIndex = 0;
   node.setAttribute("role", "button");
-  node.setAttribute("aria-label", `${itemLabel(item)}: details`);
+  node.setAttribute("aria-label", `${runBadgeLabel(item)}${itemLabel(item)}: details`);
   if (sameRef(openRef, item)) node.classList.add("card--open");
 }
 
@@ -191,7 +191,10 @@ function paintCard(node, item, changed) {
   if (item.signals.attention) {
     node.classList.add("card--attention");
     const badge = turnBadge(item);
-    node.setAttribute("aria-label", `${itemLabel(item)}: ${badge.textContent} details`);
+    node.setAttribute(
+      "aria-label",
+      `${runBadgeLabel(item)}${itemLabel(item)}: ${badge.textContent} details`,
+    );
     node.appendChild(badge);
   }
   if (changed) node.classList.add("changed");
@@ -215,8 +218,30 @@ function cronBadge(item) {
   return badge;
 }
 
+// A running agent shows a badge before the id; a gate hides it, even if a run is still recorded.
+function hasRunBadge(item) {
+  return item.agents.length > 0 && item.open_gates.length === 0;
+}
+
+function runBadgeText(item) {
+  return item.agents.length === 1 ? "▶" : `▶ ${item.agents.length}`;
+}
+
+// The aria-label prefix: "" when hidden, "▶ running " for one agent and "▶ N running " for two or more.
+function runBadgeLabel(item) {
+  if (!hasRunBadge(item)) return "";
+  return item.agents.length === 1 ? "▶ running " : `▶ ${item.agents.length} running `;
+}
+
+function runBadge(item) {
+  const badge = el("span", "run-badge", runBadgeText(item));
+  badge.setAttribute("title", `agents: ${item.agents.map((a) => a.agent).join(", ")}`);
+  return badge;
+}
+
 function card(item, changed) {
   const node = el("div", "card");
+  if (hasRunBadge(item)) node.appendChild(runBadge(item));
   paintCard(node, item, changed);
   node.appendChild(idWithLinks(item, "id"));
   node.appendChild(el("span", "ph", item.phase));
@@ -241,6 +266,7 @@ function fullCard(item, changed) {
   const node = el("div", "card card--full");
   paintCard(node, item, changed);
   const head = el("div", "row");
+  if (hasRunBadge(item)) head.appendChild(runBadge(item));
   head.appendChild(idWithLinks(item, "id"));
   node.appendChild(head);
   if (item.cron_at) head.appendChild(cronBadge(item));

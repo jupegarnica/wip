@@ -9,6 +9,10 @@ export type TKanbanItem = {
   attention: boolean;
   next: string;
   gate: { question: string; opened: string } | null;
+  /** Running agent runs (`agents.length`); 0 when none. */
+  running: number;
+  /** An open gate (`open_gates` non-empty); hides the running badge. */
+  waiting: boolean;
 };
 
 /** A column of the flow's stage ramp, as `src/board.ts` computes it for the web. */

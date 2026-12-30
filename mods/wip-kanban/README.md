@@ -3,7 +3,8 @@
 A read-only Kanban of the project's open [wip](https://github.com/jupegarnica/wip) items, drawn in a pane of
 Claude Code. Each phase row is `<alias or id> <phase>` (the item's alias when it has one, otherwise its id); its column
 follows the phase's place in the flow's declared order, and the name's colour follows the same stage ramp the wip
-web paints. Clicking a row opens that item's panel in the wip web:
+web paints. A `▶` before the item's name means one agent is working on it; `▶ N` means N agents. Rows waiting on
+the user show `? ` instead and never show the running badge. Clicking a row opens that item's panel in the wip web:
 on the terminal through the server's LAN address when it has one, and in the Claude Desktop app and the VS Code
 extension through its Local address, because those surfaces only draw a link they can open.
 

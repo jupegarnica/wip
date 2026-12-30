@@ -30,8 +30,9 @@ panel and in the artifact page; `http(s)` links open in a new tab, `file://` lin
 other scheme is ignored. Raw HTML is allowed and the page CSP is its limit: there is no sanitizer, so no script or
 inline handler runs. Every artifact is served with a `sandbox` CSP). An item with an `alias` (set with
 `wip set <ID> alias=<text>`) shows it instead of its id on cards, in history rows, the item panel title, «Your turn»,
-open gates and running agents; the real id stays in `data-id`, links and hover titles. Each artifact's row in the
-panel has two links:
+open gates and running agents; the real id stays in `data-id`, links and hover titles. A `▶` before a card's id (or
+alias) means one agent is working on the item and `▶ N` means N; it never shows while the item has an open gate. Each
+artifact's row in the panel has two links:
 **open**, its page in a new tab, and **RAW**, the API URL that serves the file in plain text
 (`text/plain; charset=utf-8`, byte for byte, front matter included) instead of the rendered page. The item panel also shows
 its totals as a compact table, a label on the left and its value on the right: «Clock time», from its creation to

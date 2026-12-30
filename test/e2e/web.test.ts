@@ -1799,6 +1799,57 @@ describe("wip web · rendered Markdown (F-WEB-02)", () => {
     }
   }, 30000);
 
+  test("a running agent prefixes the card with ▶, or ▶ N for two or more, hidden at a gate", async () => {
+    const p = board();
+    const dom = await page(p, "/");
+    const doc = dom.window.document;
+    try {
+      const t2 = await until(() => doc.querySelector('.card:not(.card--full)[data-id="T2"]'));
+      const badge = t2.querySelector(".run-badge") as HTMLElement;
+      expect(badge).not.toBeNull();
+      expect(badge.textContent).toBe("▶");
+      expect(badge.textContent).not.toMatch(/\d/);
+      expect(t2.firstElementChild).toBe(badge);
+      expect(badge.nextElementSibling?.classList.contains("id")).toBe(true);
+      expect(badge.nextElementSibling?.textContent).toBe("T2");
+      expect(badge.getAttribute("title")).toBe("agents: thinker");
+      expect(t2.getAttribute("aria-label")).toBe("▶ running T2: details");
+      const t1 = await until(() => doc.querySelector('.card:not(.card--full)[data-id="T1"]'));
+      expect(t1.querySelector(".run-badge")).toBeNull();
+    } finally {
+      dom.window.close();
+    }
+    await web?.stop();
+    ok(p, ["agent", "start", "T2", "thinker", "--handle", "h3"]);
+    const dom2 = await page(p, "/?item=valid/T2");
+    const doc2 = dom2.window.document;
+    const click = (selector: string) =>
+      doc2
+        .querySelector(selector)
+        ?.dispatchEvent(new dom2.window.MouseEvent("click", { bubbles: true, cancelable: true }));
+    try {
+      const t2 = await until(() => doc2.querySelector('.card:not(.card--full)[data-id="T2"]'));
+      const badge = t2.querySelector(".run-badge") as HTMLElement;
+      expect(badge).not.toBeNull();
+      expect(badge.textContent).toBe("▶ 2");
+      expect(t2.firstElementChild).toBe(badge);
+      expect(badge.nextElementSibling?.classList.contains("id")).toBe(true);
+      expect(badge.getAttribute("title")).toBe("agents: thinker, thinker");
+      expect(t2.getAttribute("aria-label")).toBe("▶ 2 running T2: details");
+      click('[data-view="expanded"]');
+      const full = await until(() => doc2.querySelector('.card--full[data-id="T2"]'));
+      const head = full.querySelector(".row");
+      const headBadge = head?.querySelector(".run-badge") as HTMLElement;
+      expect(headBadge).not.toBeNull();
+      expect(headBadge.textContent).toBe("▶ 2");
+      expect(head?.firstElementChild).toBe(headBadge);
+      expect(headBadge.nextElementSibling?.classList.contains("id")).toBe(true);
+      expect(headBadge.nextElementSibling?.textContent).toBe("T2");
+    } finally {
+      dom2.window.close();
+    }
+  }, 30000);
+
   test("GFM renders, raw HTML and links pass, javascript: is cancelled, over 512 KB is plain text", async () => {
     const dom = await page(withArtifacts());
     const doc = dom.window.document;
